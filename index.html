@@ -81,16 +81,23 @@
         <input type="checkbox" id="camera-zone-toggle">
         Include red camera light (experimental, unofficial)
       </label>
-            <label class="field">
+      <label class="field">
         <input type="checkbox" id="drop-sweeps" checked>
         Drop sweeps (light wave at big moments)
       </label>
-            <label class="field">
+      <label class="field">
         Light density
         <select id="light-density">
           <option value="calm">Calm (fewer lights)</option>
           <option value="balanced" selected>Balanced</option>
           <option value="busy">Busy (more lights)</option>
+        </select>
+      </label>
+      <label class="field">
+        Follow
+        <select id="follow-mode">
+          <option value="all" selected>All sounds</option>
+          <option value="drums">Drums only</option>
         </select>
       </label>
       <button id="auto-generate-btn" class="btn btn-primary">Auto-generate light show</button>

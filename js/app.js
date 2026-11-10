@@ -101,9 +101,10 @@ autoGenerateBtn.addEventListener('click', async () => {
   autoGenerateBtn.disabled = true;
 
   try {
-        await autoGenerateLightShow(
+            await autoGenerateLightShow(
       document.getElementById('light-density').value,
-      document.getElementById('drop-sweeps').checked
+      document.getElementById('drop-sweeps').checked,
+      document.getElementById('follow-mode').value
     );
   } catch (error) {
     console.error(error);

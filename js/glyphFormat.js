@@ -1,18 +1,16 @@
 // glyphFormat.js
 // Automatically creates a light show from the song.
 //
-// Idea: people feel a song's beat in its drums, not in its singing or its
-// sustained notes. So we
+// The idea: the lights should react to everything you hear, and the same kind
+// of sound should always light the same zone. So we
 //   1. turn the song into a picture of its sound over time (a spectrogram),
-//   2. keep only the sharp, drum-like parts and throw away the held, melodic
-//      parts (vocals, pads, held guitar notes),
-//   3. find the moments where those drum-like sounds suddenly get stronger
-//      in the low, middle and high ranges,
-//   4. find the song's beat, so a repeating drum pattern always lights the
-//      same zones in the same order,
-//   5. find big moments (a drop, or beats starting after a quiet part) and
-//      play a light sweep from top to bottom there, and
-//   6. send everything to the zones of the Glyph Bar.
+//   2. split it into 6 pitch ranges, one for each zone of the Glyph Bar
+//      (low sounds at the bottom of the bar, high sounds at the top),
+//   3. in every range, find the moments where a new sound starts (a drum hit,
+//      a bass note, a piece of melody, a word),
+//   4. find big moments (a drop, or the music coming back after a quiet part)
+//      and play a light sweep from top to bottom there, and
+//   5. make the lights dimmer in quiet parts and fade-outs.
 
 // ---------- settings ----------
 
@@ -21,30 +19,30 @@ const FFT_SIZE = 1024;        // length of each "slice" of sound we look at (abo
 const HOP_SIZE = 256;         // how far we move between slices (about 11.6 ms)
 const MAX_BIN = 480;          // ignore anything above about 10 kHz
 const ONSET_OFFSET = 0.0;     // seconds to move every detected hit earlier (timing fine-tune)
-const HELD_NOTE_HALF = 15;    // how far (in slices) we look sideways to spot held notes
-const DRUM_HIT_HALF = 8;      // how far (in frequency bins) we look up and down to spot drum hits
+const HELD_NOTE_HALF = 15;    // "drums only" mode: how far (in slices) we look sideways to spot held notes
+const DRUM_HIT_HALF = 8;      // "drums only" mode: how far (in frequency bins) we look to spot drum hits
 const SLICES_PER_SECOND = ANALYSIS_RATE / HOP_SIZE;
 
-// How many frequency "bins" belong to each range (one bin is about 21.5 Hz).
-const BAND_BINS = {
-  bass: [1, 8],       // roughly 20 - 170 Hz     (kick drum, bass)
-  mid: [9, 140],      // roughly 190 - 3000 Hz   (snare, claps)
-  treble: [232, 465], // roughly 5000 - 10000 Hz (hi-hats, cymbals)
-  kick: [1, 4],       // roughly 20 - 90 Hz      (only used to find drops: snares don't reach this low)
-};
-
-// How picky each range is. A higher "sensitivity" number means fewer hits.
-const BAND_SETTINGS = {
-  bass:   { sensitivity: 2.0, peakRadius: 4, minGap: 0.18 },
-  mid:    { sensitivity: 2.4, peakRadius: 3, minGap: 0.12 },
-  treble: { sensitivity: 2.6, peakRadius: 2, minGap: 0.08 },
-  kick:   { sensitivity: 2.0, peakRadius: 4, minGap: 0.18 },
-};
+// The 6 pitch ranges, from the lowest sounds to the highest. "bins" says which
+// frequencies belong to the range (one bin is about 21.5 Hz). "sensitivity":
+// a higher number means fewer hits. "hitFrames": how long a light stays on.
+const REGIONS = [
+  { name: 'sub bass',  bins: [2, 4],     sensitivity: 1.8, peakRadius: 4, minGap: 0.12, hitFrames: 7, brightness: 3300 }, // about 45-90 Hz
+  { name: 'bass',      bins: [5, 11],    sensitivity: 1.8, peakRadius: 4, minGap: 0.12, hitFrames: 6, brightness: 3700 }, // about 110-250 Hz
+  { name: 'low mid',   bins: [12, 27],   sensitivity: 1.9, peakRadius: 3, minGap: 0.10, hitFrames: 5, brightness: 4095 }, // about 260-600 Hz
+  { name: 'mid',       bins: [28, 69],   sensitivity: 2.0, peakRadius: 3, minGap: 0.09, hitFrames: 4, brightness: 4095 }, // about 600-1500 Hz
+  { name: 'high mid',  bins: [70, 185],  sensitivity: 2.1, peakRadius: 3, minGap: 0.08, hitFrames: 3, brightness: 4095 }, // about 1.5-4 kHz
+  { name: 'treble',    bins: [186, 465], sensitivity: 2.2, peakRadius: 2, minGap: 0.07, hitFrames: 3, brightness: 4095 }, // about 4-10 kHz
+];
+const LOW_SOUNDS_AT_BOTTOM = true;     // false = low sounds light the top of the bar instead
+const NEIGHBOR_GLOW = 0.25;            // strong hits also softly light the zones next to them (a gradient look)
+const NEIGHBOR_GLOW_MIN_STRENGTH = 1.6;
+const CAMERA_MIN_STRENGTH = 2.2;       // red camera light: flashes on the strongest low hits
 
 // "Calm" gives fewer lights, "Busy" gives more.
 const DENSITY_FACTOR = { calm: 1.25, balanced: 1.0, busy: 0.7 };
 
-// Weaker hits are a bit dimmer, clear beats are full brightness. This is the
+// Weaker hits are a bit dimmer, clear hits are full brightness. This is the
 // share of full brightness the weakest hits get. Set it to 1 to make every
 // hit equally bright.
 const MIN_BRIGHTNESS_SHARE = 0.5;
@@ -53,10 +51,14 @@ const MIN_BRIGHTNESS_SHARE = 0.5;
 const SWEEP_DELAY = 0.07;              // seconds between one zone and the next
 const SWEEP_GLOW = [1, 0.73, 0.49, 0.29, 0.15]; // how a zone fades after the wave passes (share of full brightness)
 const SWEEP_GLOW_FRAMES = 3;           // each step of the fade lasts this many frames
-const DROP_HUGE_JUMP_DB = 11;          // a jump in volume this big (in decibels) also counts as a drop
-const DROP_MIN_GAP = 8;                // seconds between two sweeps, at least
+const DROP_HUGE_JUMP_DB = 11;          // a jump in volume this big (in decibels) counts as a drop
+const SUB_BASS_BINS = [2, 5];          // the very low sounds (about 45-110 Hz) whose return marks a drop
+const DROP_BASS_RETURN_DB = 10;        // the low bass coming back this much louder counts as a drop
+const DROP_MIN_GAP = 5;                // seconds between two sweeps, at least
+const DROP_ALSO_LOUDER_DB = 6;         // at a drop the whole song must get at least this much louder too
 const REPEAT_EASIER = 0.75;            // hits that fit the repeating pattern need less proof
 const REPEAT_HARDER = 1.3;             // one-off hits need more proof
+const USE_REPEAT_PRIOR = true;         // use the repeating pattern to tidy up the hits
 
 // ---------- FFT: turns a slice of sound into its frequencies ----------
 
@@ -103,11 +105,13 @@ const waitForBrowser = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // Builds the spectrogram: for every slice of sound, how strong each frequency is.
 // Result: a flat list, frames x MAX_BIN, row by row. We also note how loud each
-// slice is overall ("energy"), for finding quiet parts and drops.
+// slice is overall ("energy") and how loud its very lowest sounds are, for
+// finding quiet parts and drops.
 async function computeSpectrogram(samples) {
   const frames = Math.max(0, Math.floor((samples.length - FFT_SIZE) / HOP_SIZE) + 1);
   const spec = new Float32Array(frames * MAX_BIN);
   const energy = new Float32Array(frames);
+  const subEnergy = new Float32Array(frames); // loudness of the very lowest sounds only
   const fft = makeFFT(FFT_SIZE);
   const window = new Float64Array(FFT_SIZE);
   for (let i = 0; i < FFT_SIZE; i++) window[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_SIZE);
@@ -119,19 +123,22 @@ async function computeSpectrogram(samples) {
     for (let i = 0; i < FFT_SIZE; i++) { re[i] = samples[start + i] * window[i]; im[i] = 0; }
     fft(re, im);
     const row = t * MAX_BIN;
-    let power = 0;
+    let power = 0, subPower = 0;
     for (let k = 0; k < MAX_BIN; k++) {
       const magnitude = Math.sqrt(re[k] * re[k] + im[k] * im[k]);
       spec[row + k] = magnitude;
       if (k > 0) power += magnitude * magnitude;
+      if (k >= SUB_BASS_BINS[0] && k <= SUB_BASS_BINS[1]) subPower += magnitude * magnitude;
     }
     energy[t] = power;
+    subEnergy[t] = subPower;
     if (t % 1500 === 1499) await waitForBrowser(); // keep the page responsive
   }
-  return { spec, frames, energy };
+  return { spec, frames, energy, subEnergy };
 }
 
-// ---------- median filter: the trick that separates drums from vocals ----------
+// ---------- "drums only" mode: keep only the drum-like part of the sound ----------
+
 // Sliding median along one line of numbers (a row or a column of the spectrogram).
 function medianAlong(src, start, stride, length, half, dst, dstStart, dstStride, win) {
   let count = 0;
@@ -185,9 +192,11 @@ async function keepPercussive(spec, frames) {
 
 // ---------- finding the hits ----------
 
-// For each frame, how much did the drum-like sound in this range just increase?
-function bandFlux(spec, frames, bandName) {
-  const [fromBin, toBin] = BAND_BINS[bandName];
+// For each slice, how much did the sound in this pitch range just increase?
+// We compare with the loudest neighbour in the previous slice, so a wobbling
+// note (vibrato, a singer) is not mistaken for a new note.
+function regionFlux(spec, frames, bins) {
+  const [fromBin, toBin] = bins;
   const flux = new Float32Array(frames);
   const GAIN = 20; // squashes loud and quiet parts closer together (like hearing does)
   for (let t = 1; t < frames; t++) {
@@ -195,7 +204,10 @@ function bandFlux(spec, frames, bandName) {
     const row = t * MAX_BIN;
     const prev = (t - 1) * MAX_BIN;
     for (let k = fromBin; k <= toBin; k++) {
-      const diff = Math.log1p(GAIN * spec[row + k]) - Math.log1p(GAIN * spec[prev + k]);
+      let before = Math.log1p(GAIN * spec[prev + k]);
+      if (k > 0) before = Math.max(before, Math.log1p(GAIN * spec[prev + k - 1]));
+      if (k < MAX_BIN - 1) before = Math.max(before, Math.log1p(GAIN * spec[prev + k + 1]));
+      const diff = Math.log1p(GAIN * spec[row + k]) - before;
       if (diff > 0) sum += diff;
     }
     flux[t] = sum;
@@ -206,8 +218,8 @@ function bandFlux(spec, frames, bandName) {
 const frameToSeconds = (frame) => (frame * HOP_SIZE + FFT_SIZE / 2) / ANALYSIS_RATE;
 
 // Picks the moments where the flux jumps up clearly higher than it normally is nearby.
-function pickHits(flux, bandName, densityFactor, multiplier = null) {
-  const { sensitivity, peakRadius, minGap } = BAND_SETTINGS[bandName];
+function pickHits(flux, settings, densityFactor, multiplier = null) {
+  const { sensitivity, peakRadius, minGap } = settings;
   const frames = flux.length;
   const frameSeconds = HOP_SIZE / ANALYSIS_RATE;
 
@@ -412,13 +424,11 @@ function barAndSlot(seconds, beats) {
   return { bar: Math.floor(sixteenths / 16), slot: ((sixteenths % 16) + 16) % 16 };
 }
 
-const slotInBar = (seconds, beats) => barAndSlot(seconds, beats).slot;
-
 // Repeat-aware detection. If a slot of the bar has had a hit in most of the
 // nearby bars, a hit there is very likely real, so we make it easier to
-// accept. If hardly any nearby bar has a hit there, it is probably a one-off
-// (often a singer), so we make it harder. Returns a number for every slice
-// that scales how picky pickHits is.
+// accept. If hardly any nearby bar has a hit there, it is probably a one-off,
+// so we make it harder. Returns a number for every slice that scales how
+// picky pickHits is.
 function repeatMultipliers(hits, beats, frames) {
   const barRows = new Map();
   for (const hit of hits) {
@@ -498,18 +508,58 @@ function findJumps(series, minJumpDb) {
   return found;
 }
 
-// A "drop" is the beat coming in after a part without one: a quiet part, a
-// breakdown or a build-up. We look for the kick drum (low hits) starting up
-// after a few seconds with almost none, and for really huge jumps in volume.
-function findDrops(energy, kickHits, beats) {
-  const candidates = [];
+// Finds the moments where the very low bass comes back with a bang after
+// being missing or weak for a moment. A build-up often cuts the bass, and the
+// drop is where it slams back in.
+function findBassReturns(subEnergy, energy, minJumpDb) {
+  const frames = subEnergy.length;
+  const fps = SLICES_PER_SECOND;
+  const cumulative = new Float64Array(frames + 1);
+  const cumulativeAll = new Float64Array(frames + 1);
+  for (let i = 0; i < frames; i++) { cumulative[i + 1] = cumulative[i] + subEnergy[i]; cumulativeAll[i + 1] = cumulativeAll[i] + energy[i]; }
 
-  const kicks = kickHits.map((h) => h.seconds);
-  const countBetween = (from, to) => kicks.filter((k) => k >= from && k < to).length;
-  for (const k of kicks) {
-    if (k < 3) continue; // a song that simply starts with its beat has no drop
-    if (countBetween(k - 4, k - 0.05) <= 1 && countBetween(k, k + 2.5) >= 4) candidates.push({ seconds: k, score: 100 });
+  const before = Math.round(1.0 * fps), gap = Math.round(0.1 * fps), after = Math.round(1.0 * fps);
+  const jump = new Float32Array(frames).fill(-100);
+  for (let t = before; t < frames - after; t++) {
+    jump[t] = levelDb(cumulative, t + gap, t + after) - levelDb(cumulative, t - before, t - gap);
   }
+
+  // the bass must come back to its normal loud level, not just to a bit above nothing
+  const levels = [];
+  for (let t = 0; t < frames; t += Math.round(fps)) levels.push(levelDb(cumulative, t, t + Math.round(fps)));
+  levels.sort((x, y) => x - y);
+  const loudReference = levels[Math.floor(levels.length * 0.9)] || 0;
+
+  const found = [];
+  const lookAround = Math.round(1.0 * fps);
+  const short = Math.round(0.1 * fps);
+  for (let t = Math.round(1.5 * fps); t < frames - Math.round(1.5 * fps); t++) {
+    if (jump[t] < minJumpDb) continue;
+    let isPeak = true;
+    for (let j = Math.max(0, t - lookAround); j <= Math.min(frames - 1, t + lookAround); j++) if (jump[j] > jump[t]) { isPeak = false; break; }
+    if (!isPeak) continue;
+    if (levelDb(cumulative, t + gap, t + after) < loudReference - 6) continue;
+    // a bass note that just changes pitch is not a drop: the whole song must get louder too
+    if (levelDb(cumulativeAll, t + gap, t + after) - levelDb(cumulativeAll, t - before, t - gap) < DROP_ALSO_LOUDER_DB) continue;
+
+    // pin down the exact moment: where does the bass get louder fastest? (the
+    // jump is noticed up to a second before the bass actually slams in)
+    let bestT = t, bestRise = -100;
+    for (let j = Math.max(short, t - Math.round(0.2 * fps)); j <= Math.min(frames - short - 1, t + Math.round(1.1 * fps)); j++) {
+      const rise = levelDb(cumulative, j, j + short) - levelDb(cumulative, j - short, j);
+      if (rise > bestRise) { bestRise = rise; bestT = j; }
+    }
+    found.push({ seconds: frameToSeconds(bestT), jump: jump[t] });
+  }
+  return found;
+}
+
+// A "drop" is the music coming in with a bang: the low bass slamming back
+// in after being cut (the usual build-up and drop), or a really huge jump in
+// volume (music starting after near silence).
+function findDrops(energy, subEnergy, beats) {
+  const candidates = [];
+  for (const back of findBassReturns(subEnergy, energy, DROP_BASS_RETURN_DB)) candidates.push({ seconds: back.seconds, score: 100 + back.jump });
   for (const jump of findJumps(energy, DROP_HUGE_JUMP_DB)) candidates.push({ seconds: jump.seconds, score: jump.jump });
 
   const drops = [];
@@ -540,37 +590,28 @@ function buildLoudness(energy) {
 
 // ---------- the whole analysis ----------
 
+const sumOf = (a, b) => a.map((v, i) => v + b[i]);
+
 // "samples" is the song as mono numbers at ANALYSIS_RATE.
-async function analyzeRhythm(samples, density = 'balanced') {
+// focus: 'all' = every sound counts, 'drums' = only the drum-like sounds.
+async function analyzeRhythm(samples, density = 'balanced', focus = 'all') {
   const factor = DENSITY_FACTOR[density] || 1;
-  const { spec, frames, energy } = await computeSpectrogram(samples);
-  await keepPercussive(spec, frames);
+  const { spec, frames, energy, subEnergy } = await computeSpectrogram(samples);
+  if (focus === 'drums') await keepPercussive(spec, frames);
   await waitForBrowser();
 
-  const flux = {
-    bass: bandFlux(spec, frames, 'bass'),
-    mid: bandFlux(spec, frames, 'mid'),
-    treble: bandFlux(spec, frames, 'treble'),
-  };
-  const beats = findBeats(flux);
+  const fluxes = REGIONS.map((region) => regionFlux(spec, frames, region.bins));
+  const beats = findBeats({ bass: sumOf(fluxes[0], fluxes[1]), mid: sumOf(fluxes[2], fluxes[3]), treble: sumOf(fluxes[4], fluxes[5]) });
 
-  const hits = {};
-  for (const band of ['bass', 'mid', 'treble']) {
-    hits[band] = pickHits(flux[band], band, factor);
-    if (beats.confident) {
-      // second look, now that we know the repeating pattern
-      hits[band] = pickHits(flux[band], band, factor, repeatMultipliers(hits[band], beats, frames));
+  const regions = REGIONS.map((region, i) => {
+    let hits = pickHits(fluxes[i], region, factor);
+    if (USE_REPEAT_PRIOR && beats.confident) {
+      hits = pickHits(fluxes[i], region, factor, repeatMultipliers(hits, beats, frames)); // second look, now that we know the repeating pattern
     }
-  }
+    return hits;
+  });
 
-  return {
-    bass: hits.bass,
-    mid: hits.mid,
-    treble: hits.treble,
-    beats,
-    drops: findDrops(energy, pickHits(bandFlux(spec, frames, 'kick'), 'kick', factor), beats),
-    loudness: buildLoudness(energy),
-  };
+  return { regions, beats, drops: findDrops(energy, subEnergy, beats), loudness: buildLoudness(energy) };
 }
 
 // Makes a mono, smaller copy of the song for the analysis (browser only).
@@ -586,24 +627,6 @@ async function downmixForAnalysis(buffer) {
 }
 
 // ---------- sending everything to the zones ----------
-
-function getZonesForBand(bandName, camera) {
-  if (bandName === 'bass') return [0, 2, 4];
-  if (bandName === 'mid') return [1, 2, 3];
-  if (bandName === 'treble') return camera ? [0, 4, 5, 6] : [0, 4, 5];
-}
-
-const BAND_BRIGHTNESS = {
-  bass: 3200,
-  mid: 4095,
-  treble: 4095,
-};
-
-const BAND_HIT_LENGTH_FRAMES = {
-  bass: 7,
-  mid: 4,
-  treble: 3,
-};
 
 // One sweep: every zone lights up in turn from the top, then fades behind the wave.
 function makeSweep(startSeconds, camera) {
@@ -621,19 +644,21 @@ function makeSweep(startSeconds, camera) {
 
 const SWEEP_LENGTH = 7 * SWEEP_DELAY + SWEEP_GLOW.length * SWEEP_GLOW_FRAMES * (1 / 60);
 
+// The zone (0 = top of the bar, 5 = bottom) that a pitch range lights up.
+const zoneForRegion = (regionIndex) => (LOW_SOUNDS_AT_BOTTOM ? 5 - regionIndex : regionIndex);
+
 // Turns the analysis into the light hits for every zone (a list of 7 lists).
 function buildLightShow(analysis, { sweeps = true, camera = false } = {}) {
   const lights = [[], [], [], [], [], [], []];
-  const { beats, loudness } = analysis;
+  const { loudness } = analysis;
   const sweepTimes = sweeps ? analysis.drops : [];
 
-  ['bass', 'mid', 'treble'].forEach((bandName) => {
-    const zones = getZonesForBand(bandName, camera);
-    const maxBrightness = BAND_BRIGHTNESS[bandName];
-    const lengthSeconds = BAND_HIT_LENGTH_FRAMES[bandName] * FRAME_SECONDS;
-    let counter = 0;
+  analysis.regions.forEach((hits, regionIndex) => {
+    const region = REGIONS[regionIndex];
+    const zone = zoneForRegion(regionIndex);
+    const lengthSeconds = region.hitFrames * FRAME_SECONDS;
 
-    analysis[bandName].forEach((hit) => {
+    hits.forEach((hit) => {
       if (sweepTimes.some((t) => hit.seconds >= t && hit.seconds < t + SWEEP_LENGTH)) return; // the sweep owns this moment
 
       // strength 1 = just above the bar, 2.2 or more = a clear, strong hit
@@ -644,11 +669,20 @@ function buildLightShow(analysis, { sweeps = true, camera = false } = {}) {
       const frame = Math.min(loudness.db.length - 1, Math.max(0, Math.round(hit.seconds * SLICES_PER_SECOND)));
       share *= Math.min(1, Math.max(0.4, 1 + (loudness.db[frame] - loudness.reference) / 24));
 
-      // Where does this hit go? With a steady beat: by its place in the bar, so a
-      // repeating pattern always lights the same zones. Otherwise: take turns.
-      const index = beats.confident ? Math.floor(slotInBar(hit.seconds, beats) / 2) : counter++;
-      const zone = zones[index % zones.length];
-      lights[zone].push({ start: hit.seconds, end: hit.seconds + lengthSeconds, brightness: Math.round(maxBrightness * share) });
+      const brightness = Math.round(region.brightness * share);
+      lights[zone].push({ start: hit.seconds, end: hit.seconds + lengthSeconds, brightness });
+
+      // a strong hit also lights the zones next to it a little: a soft gradient
+      if (hit.strength >= NEIGHBOR_GLOW_MIN_STRENGTH && NEIGHBOR_GLOW > 0) {
+        for (const next of [zone - 1, zone + 1]) {
+          if (next >= 0 && next <= 5) lights[next].push({ start: hit.seconds, end: hit.seconds + lengthSeconds, brightness: Math.round(brightness * NEIGHBOR_GLOW) });
+        }
+      }
+
+      // the red camera light flashes on the strongest low hits
+      if (camera && regionIndex <= 1 && hit.strength >= CAMERA_MIN_STRENGTH) {
+        lights[6].push({ start: hit.seconds, end: hit.seconds + 3 * FRAME_SECONDS, brightness: 4095 });
+      }
     });
   });
 
@@ -658,9 +692,9 @@ function buildLightShow(analysis, { sweeps = true, camera = false } = {}) {
   return lights;
 }
 
-async function autoGenerateLightShow(density = 'balanced', sweeps = true) {
+async function autoGenerateLightShow(density = 'balanced', sweeps = true, focus = 'all') {
   const samples = await downmixForAnalysis(audioBuffer);
-  const analysis = await analyzeRhythm(samples, density);
+  const analysis = await analyzeRhythm(samples, density, focus);
 
   zoneHits = buildLightShow(analysis, { sweeps, camera: includeCameraZone });
   renderAllHits();
