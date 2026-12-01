@@ -5,12 +5,15 @@
 // of sound should always light the same zone. So we
 //   1. turn the song into a picture of its sound over time (a spectrogram),
 //   2. split it into 6 pitch ranges, one for each zone of the Glyph Bar
-//      (low sounds at the bottom of the bar, high sounds at the top),
+//      (low sounds at the bottom of the bar, high sounds at the top). The ranges
+//      shift a little for each song, towards where its sound lives,
 //   3. in every range, find the moments where a new sound starts (a drum hit,
 //      a bass note, a piece of melody, a word),
-//   4. find big moments (a drop, or the music coming back after a quiet part)
-//      and play a light sweep from top to bottom there, and
-//   5. make the lights dimmer in quiet parts and fade-outs.
+//   4. when most ranges hit at once, flash the whole bar,
+//   5. find drops (the bass slamming back in, or the music starting with a
+//      bang). At a drop all zones light up together and let go one by one,
+//      with a style and speed that fit the song, and
+//   6. make the lights dimmer in quiet parts and fade-outs.
 
 // ---------- settings ----------
 
@@ -47,14 +50,34 @@ const DENSITY_FACTOR = { calm: 1.25, balanced: 1.0, busy: 0.7 };
 // hit equally bright.
 const MIN_BRIGHTNESS_SHARE = 0.5;
 
-// Drop sweeps: a wave of light from the top zone to the bottom one.
-const SWEEP_DELAY = 0.07;              // seconds between one zone and the next
-const SWEEP_GLOW = [1, 0.73, 0.49, 0.29, 0.15]; // how a zone fades after the wave passes (share of full brightness)
-const SWEEP_GLOW_FRAMES = 3;           // each step of the fade lasts this many frames
+// The drop effect: every zone lights up together at the drop, then lets go one
+// by one (a style learned from a well-made light show). How long it lasts
+// follows the song's tempo, and which zones glow longest depends on how the
+// drop sounds.
+const DROP_FIRST_HOLD = 0.15;          // seconds the first zone stays lit before letting go
+const DROP_HOLD_BRIGHTNESS = 3700;     // brightness while the zones are held
+const DROP_FADE = [0.75, 0.5, 0.3, 0.15]; // how a zone fades once it lets go (share of the hold brightness)
+const DROP_FADE_FRAMES = 4;            // each step of the fade lasts this many frames
+const DROP_STYLE_MARGIN_DB = 4;        // how much stronger low (or high) sounds must be to choose "drain" (or "rise")
+
+// "All together" moments: when most pitch ranges hit at once, the whole bar flashes.
+const TOGETHER_MIN_RANGES = 5;         // at least this many of the 6 ranges must hit within a moment
+const TOGETHER_KEEP_SHARE = 0.25;      // only the strongest part of these moments (0.25 = the top 25%) become flashes
+const TOGETHER_MIN_GAP = 0.5;          // seconds between two flashes, at least
+const TOGETHER_FOCUS_SHARE = 0.6;      // in a moment where many ranges hit, ordinary hits keep only the ranges at least this strong (compared with the strongest)
+const TOGETHER_MAX_KEPT = 3;           // ... and at most this many ranges
+
+// Zones adapted to each song: the 6 zones split what you hear into equal shares of loudness.
+const ADAPTIVE_ZONES = true;           // false = always use the fixed pitch ranges above
+const ADAPTIVE_BLEND = 0.5;            // 0 = the fixed ranges, 1 = fully split by loudness, in between = a mix
+
+// Hits that fall on the beat are a bit brighter than hits between beats.
+const OFF_BEAT_SHARE = 0.85;
+
 const DROP_HUGE_JUMP_DB = 11;          // a jump in volume this big (in decibels) counts as a drop
 const SUB_BASS_BINS = [2, 5];          // the very low sounds (about 45-110 Hz) whose return marks a drop
 const DROP_BASS_RETURN_DB = 10;        // the low bass coming back this much louder counts as a drop
-const DROP_MIN_GAP = 5;                // seconds between two sweeps, at least
+const DROP_MIN_GAP = 5;                // seconds between two drop effects, at least
 const DROP_ALSO_LOUDER_DB = 6;         // at a drop the whole song must get at least this much louder too
 const REPEAT_EASIER = 0.75;            // hits that fit the repeating pattern need less proof
 const REPEAT_HARDER = 1.3;             // one-off hits need more proof
@@ -549,18 +572,19 @@ function findBassReturns(subEnergy, energy, minJumpDb) {
       const rise = levelDb(cumulative, j, j + short) - levelDb(cumulative, j - short, j);
       if (rise > bestRise) { bestRise = rise; bestT = j; }
     }
-    found.push({ seconds: frameToSeconds(bestT), jump: jump[t] });
+    found.push({ seconds: frameToSeconds(bestT), jump: jump[t], loud: levelDb(cumulativeAll, t + gap, t + after) - levelDb(cumulativeAll, t - before, t - gap) });
   }
   return found;
 }
 
 // A "drop" is the music coming in with a bang: the low bass slamming back
 // in after being cut (the usual build-up and drop), or a really huge jump in
-// volume (music starting after near silence).
+// volume (music starting after near silence). Each drop says when it happens
+// and by how many decibels the whole song got louder.
 function findDrops(energy, subEnergy, beats) {
   const candidates = [];
-  for (const back of findBassReturns(subEnergy, energy, DROP_BASS_RETURN_DB)) candidates.push({ seconds: back.seconds, score: 100 + back.jump });
-  for (const jump of findJumps(energy, DROP_HUGE_JUMP_DB)) candidates.push({ seconds: jump.seconds, score: jump.jump });
+  for (const back of findBassReturns(subEnergy, energy, DROP_BASS_RETURN_DB)) candidates.push({ seconds: back.seconds, loud: back.loud, score: 100 + back.jump });
+  for (const jump of findJumps(energy, DROP_HUGE_JUMP_DB)) candidates.push({ seconds: jump.seconds, loud: jump.jump, score: jump.jump });
 
   const drops = [];
   for (const c of candidates.sort((x, y) => y.score - x.score)) {
@@ -569,9 +593,25 @@ function findDrops(energy, subEnergy, beats) {
       const near = beats.times.reduce((best, bt) => (Math.abs(bt - seconds) < Math.abs(best - seconds) ? bt : best), beats.times[0]);
       if (Math.abs(near - seconds) < 0.2) seconds = near;
     }
-    if (drops.every((d) => Math.abs(d - seconds) >= DROP_MIN_GAP)) drops.push(seconds);
+    if (drops.every((d) => Math.abs(d.seconds - seconds) >= DROP_MIN_GAP)) drops.push({ seconds, loud: c.loud });
   }
-  return drops.sort((x, y) => x - y);
+  return drops.sort((x, y) => x.seconds - y.seconds);
+}
+
+// Do low sounds or high sounds dominate in the second after a drop? That decides the style of the effect.
+function dropStyle(spec, frames, seconds) {
+  const from = Math.max(0, Math.round((seconds + 0.1) * SLICES_PER_SECOND));
+  const to = Math.min(frames, Math.round((seconds + 1.1) * SLICES_PER_SECOND));
+  let low = 1e-9, high = 1e-9;
+  for (let t = from; t < to; t++) {
+    const row = t * MAX_BIN;
+    for (let k = 2; k <= 13; k++) low += spec[row + k] * spec[row + k];
+    for (let k = 70; k < MAX_BIN; k++) high += spec[row + k] * spec[row + k];
+  }
+  const balanceDb = 10 * Math.log10(low / high);
+  if (balanceDb >= DROP_STYLE_MARGIN_DB) return 'drain';
+  if (balanceDb <= -DROP_STYLE_MARGIN_DB) return 'rise';
+  return 'collapse';
 }
 
 // How loud is the song around each moment, compared with its loud parts?
@@ -588,6 +628,60 @@ function buildLoudness(energy) {
   return { db, reference: sorted[Math.floor(frames * 0.9)] || 0 };
 }
 
+// ---------- splitting the sound into zones ----------
+
+// How sensitive human hearing is at a frequency (the "A-weighting" curve), as a power ratio.
+// Very low and very high sounds seem quieter than middle ones of the same strength.
+function earWeight(hz) {
+  const f2 = hz * hz;
+  const response = (12194 * 12194 * f2 * f2) / ((f2 + 20.6 * 20.6) * Math.sqrt((f2 + 107.7 * 107.7) * (f2 + 737.9 * 737.9)) * (f2 + 12194 * 12194));
+  return response * response;
+}
+
+// Cuts the sound into 6 pitch ranges, one per zone, so that each range holds the
+// same share of what a listener hears. A bass-heavy song gets more zones on the
+// low sounds, a song built around a voice gets more zones around the voice.
+function adaptiveRegions(spec, frames) {
+  if (!ADAPTIVE_ZONES || frames < 50) return REGIONS;
+  const first = 2, last = 465;
+
+  const loudness = new Float64Array(MAX_BIN);
+  let total = 0;
+  for (let k = first; k <= last; k++) {
+    let power = 0;
+    for (let t = 0; t < frames; t++) power += spec[t * MAX_BIN + k] * spec[t * MAX_BIN + k];
+    // loudness grows with about the 0.3th power of the strength of a sound
+    loudness[k] = Math.pow((power / frames) * earWeight((k * ANALYSIS_RATE) / FFT_SIZE), 0.3);
+    total += loudness[k];
+  }
+  if (!(total > 0)) return REGIONS;
+
+  const edges = []; // the last bin of each range except the highest one
+  let running = 0;
+  for (let k = first; k <= last && edges.length < 5; k++) {
+    running += loudness[k];
+    if (running >= (total * (edges.length + 1)) / 6) edges.push(k);
+  }
+  if (edges.length < 5) return REGIONS;
+  // blend with the fixed ranges, so the bass keeps its own zone(s) even in a song full of mids
+  for (let i = 0; i < 5; i++) edges[i] = Math.round(Math.exp((1 - ADAPTIVE_BLEND) * Math.log(REGIONS[i].bins[1]) + ADAPTIVE_BLEND * Math.log(edges[i])));
+
+  // every range needs a minimum width, to be able to notice notes in it
+  const minWidth = [3, 3, 4, 6, 10, 20];
+  let from = first;
+  const bins = [];
+  for (let i = 0; i < 6; i++) {
+    let to = i === 5 ? last : edges[i];
+    const roomNeeded = minWidth.slice(i + 1).reduce((a, b) => a + b, 0);
+    to = Math.max(to, from + minWidth[i] - 1);
+    to = Math.min(to, last - roomNeeded);
+    bins.push([from, to]);
+    from = to + 1;
+  }
+  bins[5][1] = last;
+  return REGIONS.map((region, i) => ({ ...region, bins: bins[i] }));
+}
+
 // ---------- the whole analysis ----------
 
 const sumOf = (a, b) => a.map((v, i) => v + b[i]);
@@ -600,10 +694,11 @@ async function analyzeRhythm(samples, density = 'balanced', focus = 'all') {
   if (focus === 'drums') await keepPercussive(spec, frames);
   await waitForBrowser();
 
-  const fluxes = REGIONS.map((region) => regionFlux(spec, frames, region.bins));
+  const zoneRegions = adaptiveRegions(spec, frames);
+  const fluxes = zoneRegions.map((region) => regionFlux(spec, frames, region.bins));
   const beats = findBeats({ bass: sumOf(fluxes[0], fluxes[1]), mid: sumOf(fluxes[2], fluxes[3]), treble: sumOf(fluxes[4], fluxes[5]) });
 
-  const regions = REGIONS.map((region, i) => {
+  const regions = zoneRegions.map((region, i) => {
     let hits = pickHits(fluxes[i], region, factor);
     if (USE_REPEAT_PRIOR && beats.confident) {
       hits = pickHits(fluxes[i], region, factor, repeatMultipliers(hits, beats, frames)); // second look, now that we know the repeating pattern
@@ -611,7 +706,8 @@ async function analyzeRhythm(samples, density = 'balanced', focus = 'all') {
     return hits;
   });
 
-  return { regions, beats, drops: findDrops(energy, subEnergy, beats), loudness: buildLoudness(energy) };
+  const drops = findDrops(energy, subEnergy, beats).map((drop) => ({ ...drop, style: dropStyle(spec, frames, drop.seconds) }));
+  return { regions, zoneRegions, beats, drops, loudness: buildLoudness(energy) };
 }
 
 // Makes a mono, smaller copy of the song for the analysis (browser only).
@@ -628,67 +724,145 @@ async function downmixForAnalysis(buffer) {
 
 // ---------- sending everything to the zones ----------
 
-// One sweep: every zone lights up in turn from the top, then fades behind the wave.
-function makeSweep(startSeconds, camera) {
-  const hits = [];
-  const zoneCount = camera ? 7 : 6;
-  for (let zone = 0; zone < zoneCount; zone++) {
-    const zoneStart = startSeconds + zone * SWEEP_DELAY;
-    SWEEP_GLOW.forEach((share, step) => {
-      const start = zoneStart + step * SWEEP_GLOW_FRAMES * FRAME_SECONDS;
-      hits.push({ zone, start, end: start + SWEEP_GLOW_FRAMES * FRAME_SECONDS, brightness: Math.round(4095 * share) });
-    });
-  }
-  return hits;
-}
-
-const SWEEP_LENGTH = 7 * SWEEP_DELAY + SWEEP_GLOW.length * SWEEP_GLOW_FRAMES * (1 / 60);
-
 // The zone (0 = top of the bar, 5 = bottom) that a pitch range lights up.
 const zoneForRegion = (regionIndex) => (LOW_SOUNDS_AT_BOTTOM ? 5 - regionIndex : regionIndex);
+
+// The drop effect: all zones light up together, then let go one by one.
+//   'drain'     low sounds dominate: the top lets go first, the bottom glows longest
+//   'rise'      bright sounds dominate: the bottom lets go first, the top glows longest
+//   'collapse'  balanced: the outer zones let go first, the middle glows longest
+// Returns the light hits, and for each zone the moment it is free again for normal lights.
+function makeDropEffect(drop, beats, camera) {
+  const zoneCount = camera ? 7 : 6;
+  const beat = beats && beats.confident ? beats.periodSeconds : 0.5;
+  const sizeFactor = Math.min(1.2, Math.max(0.8, 0.8 + (drop.loud - 6) / 20)); // bigger drops last a bit longer
+  const step = Math.min(0.5, Math.max(0.2, 0.66 * beat)) * sizeFactor;         // time between one zone letting go and the next
+  const frame = FRAME_SECONDS;
+
+  const rankOf = (zone) => {
+    if (zone === 6) return 6; // the red camera light lets go last
+    if (drop.style === 'rise') return 5 - zone;
+    if (drop.style === 'collapse') return Math.min(zone, 5 - zone) * 2;
+    return zone;
+  };
+
+  const hits = [];
+  const freeAt = [];
+  for (let zone = 0; zone < zoneCount; zone++) {
+    const letGo = drop.seconds + DROP_FIRST_HOLD + rankOf(zone) * step;
+    hits.push({ zone, start: drop.seconds, end: drop.seconds + 3 * frame, brightness: 4095 });                  // the flash
+    hits.push({ zone, start: drop.seconds + 3 * frame, end: letGo, brightness: DROP_HOLD_BRIGHTNESS });         // held
+    DROP_FADE.forEach((share, i) => {                                                                            // then fading out
+      const start = letGo + i * DROP_FADE_FRAMES * frame;
+      hits.push({ zone, start, end: start + DROP_FADE_FRAMES * frame, brightness: Math.round(DROP_HOLD_BRIGHTNESS * share) });
+    });
+    freeAt[zone] = letGo + DROP_FADE.length * DROP_FADE_FRAMES * frame;
+  }
+  return { hits, freeAt };
+}
+
+// Finds the moments where most pitch ranges hit at the same time.
+//  - The strongest of them become flashes of the whole bar ("moments").
+//  - In all the other crowded moments only the strongest ranges keep a light
+//    ("quiet"), so ordinary hits keep their zones apart and the flash of the
+//    whole bar stays special.
+function findTogetherMoments(events) {
+  const clusters = [];
+  let current = null;
+  for (const event of events) {
+    if (current && event.seconds - current.last <= 0.04 && event.seconds - current.first <= 0.08) {
+      current.events.push(event); current.last = event.seconds;
+    } else {
+      current = { first: event.seconds, last: event.seconds, events: [event] };
+      clusters.push(current);
+    }
+  }
+  const crowded = clusters
+    .map((c) => ({ ...c, ranges: new Set(c.events.map((e) => e.regionIndex)).size, score: c.events.reduce((sum, e) => sum + Math.min(e.strength, 3), 0) }))
+    .filter((c) => c.ranges >= TOGETHER_MIN_RANGES);
+  if (crowded.length === 0) return { moments: [], used: new Set(), quiet: new Set() };
+
+  const scores = crowded.map((c) => c.score).sort((a, b) => a - b);
+  const bar = scores[Math.floor(scores.length * (1 - TOGETHER_KEEP_SHARE))];
+  const moments = [];
+  const chosen = new Set();
+  for (const c of crowded.filter((c) => c.score >= bar).sort((a, b) => b.score - a.score)) {
+    if (moments.every((m) => Math.abs(m.seconds - c.first) >= TOGETHER_MIN_GAP)) { moments.push({ seconds: c.first, events: c.events }); chosen.add(c); }
+  }
+
+  const used = new Set();
+  moments.forEach((m) => m.events.forEach((e) => used.add(e)));
+
+  const quiet = new Set();
+  for (const c of crowded) {
+    if (chosen.has(c)) continue;
+    const ranked = [...c.events].sort((a, b) => b.strength - a.strength);
+    ranked.forEach((e, i) => { if (i >= TOGETHER_MAX_KEPT || e.strength < TOGETHER_FOCUS_SHARE * ranked[0].strength) quiet.add(e); });
+  }
+  return { moments: moments.sort((a, b) => a.seconds - b.seconds), used, quiet };
+}
 
 // Turns the analysis into the light hits for every zone (a list of 7 lists).
 function buildLightShow(analysis, { sweeps = true, camera = false } = {}) {
   const lights = [[], [], [], [], [], [], []];
-  const { loudness } = analysis;
-  const sweepTimes = sweeps ? analysis.drops : [];
+  const { loudness, beats, zoneRegions } = analysis;
+  const drops = sweeps ? analysis.drops : [];
+  const effects = drops.map((drop) => makeDropEffect(drop, beats, camera));
 
-  analysis.regions.forEach((hits, regionIndex) => {
-    const region = REGIONS[regionIndex];
-    const zone = zoneForRegion(regionIndex);
+  // while a drop effect holds a zone, normal lights leave it alone
+  const isHeld = (zone, seconds) => drops.some((drop, i) => seconds >= drop.seconds && seconds < (effects[i].freeAt[zone] === undefined ? -1 : effects[i].freeAt[zone]));
+  const add = (zone, start, end, brightness) => { if (zone >= 0 && zone <= 6 && !isHeld(zone, start)) lights[zone].push({ start, end, brightness }); };
+
+  // quiet parts and fade-outs make the lights dimmer
+  const quietShare = (seconds) => {
+    const frame = Math.min(loudness.db.length - 1, Math.max(0, Math.round(seconds * SLICES_PER_SECOND)));
+    return Math.min(1, Math.max(0.4, 1 + (loudness.db[frame] - loudness.reference) / 24));
+  };
+
+  const events = [];
+  analysis.regions.forEach((hits, regionIndex) => hits.forEach((hit) => events.push({ ...hit, regionIndex })));
+  events.sort((a, b) => a.seconds - b.seconds);
+
+  // moments where everything hits together: the whole bar flashes
+  const { moments, used, quiet } = findTogetherMoments(events);
+  moments.forEach((moment) => {
+    const brightness = Math.round(4095 * Math.max(0.7, quietShare(moment.seconds)));
+    for (let zone = 0; zone < (camera ? 7 : 6); zone++) add(zone, moment.seconds, moment.seconds + 5 * FRAME_SECONDS, brightness);
+  });
+
+  events.forEach((hit) => {
+    if (used.has(hit) || quiet.has(hit)) return; // part of a flash of the whole bar, or too weak in a crowded moment
+    const region = zoneRegions[hit.regionIndex];
+    const zone = zoneForRegion(hit.regionIndex);
     const lengthSeconds = region.hitFrames * FRAME_SECONDS;
 
-    hits.forEach((hit) => {
-      if (sweepTimes.some((t) => hit.seconds >= t && hit.seconds < t + SWEEP_LENGTH)) return; // the sweep owns this moment
+    // strength 1 = just above the bar, 2.2 or more = a clear, strong hit
+    const power = Math.min(1, Math.max(0, (hit.strength - 1) / 1.2));
+    let share = MIN_BRIGHTNESS_SHARE + (1 - MIN_BRIGHTNESS_SHARE) * power;
+    share *= quietShare(hit.seconds);
 
-      // strength 1 = just above the bar, 2.2 or more = a clear, strong hit
-      const power = Math.min(1, Math.max(0, (hit.strength - 1) / 1.2));
-      let share = MIN_BRIGHTNESS_SHARE + (1 - MIN_BRIGHTNESS_SHARE) * power;
+    // hits on the beat are a little brighter than hits between beats
+    if (beats.confident) {
+      const beatNumber = beatNumberAt(hit.seconds, beats);
+      const secondsFromBeat = Math.abs(beatNumber - Math.round(beatNumber)) * beats.periodSeconds;
+      if (secondsFromBeat > 0.045) share *= OFF_BEAT_SHARE;
+    }
 
-      // quiet parts and fade-outs: dimmer lights
-      const frame = Math.min(loudness.db.length - 1, Math.max(0, Math.round(hit.seconds * SLICES_PER_SECOND)));
-      share *= Math.min(1, Math.max(0.4, 1 + (loudness.db[frame] - loudness.reference) / 24));
+    const brightness = Math.round(region.brightness * share);
+    add(zone, hit.seconds, hit.seconds + lengthSeconds, brightness);
 
-      const brightness = Math.round(region.brightness * share);
-      lights[zone].push({ start: hit.seconds, end: hit.seconds + lengthSeconds, brightness });
-
-      // a strong hit also lights the zones next to it a little: a soft gradient
-      if (hit.strength >= NEIGHBOR_GLOW_MIN_STRENGTH && NEIGHBOR_GLOW > 0) {
-        for (const next of [zone - 1, zone + 1]) {
-          if (next >= 0 && next <= 5) lights[next].push({ start: hit.seconds, end: hit.seconds + lengthSeconds, brightness: Math.round(brightness * NEIGHBOR_GLOW) });
-        }
+    // a strong hit also lights the zones next to it a little: a soft gradient
+    if (hit.strength >= NEIGHBOR_GLOW_MIN_STRENGTH && NEIGHBOR_GLOW > 0) {
+      for (const next of [zone - 1, zone + 1]) {
+        if (next >= 0 && next <= 5) add(next, hit.seconds, hit.seconds + lengthSeconds, Math.round(brightness * NEIGHBOR_GLOW));
       }
+    }
 
-      // the red camera light flashes on the strongest low hits
-      if (camera && regionIndex <= 1 && hit.strength >= CAMERA_MIN_STRENGTH) {
-        lights[6].push({ start: hit.seconds, end: hit.seconds + 3 * FRAME_SECONDS, brightness: 4095 });
-      }
-    });
+    // the red camera light flashes on the strongest low hits
+    if (camera && hit.regionIndex <= 1 && hit.strength >= CAMERA_MIN_STRENGTH) add(6, hit.seconds, hit.seconds + 3 * FRAME_SECONDS, 4095);
   });
 
-  sweepTimes.forEach((t) => {
-    makeSweep(t, camera).forEach((h) => lights[h.zone].push({ start: h.start, end: h.end, brightness: h.brightness }));
-  });
+  effects.forEach((effect) => effect.hits.forEach((h) => lights[h.zone].push({ start: h.start, end: h.end, brightness: h.brightness })));
   return lights;
 }
 
