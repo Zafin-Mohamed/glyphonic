@@ -72,6 +72,7 @@ function playAudio(fromSeconds = 0) {
 }
 
 function pauseAudio() {
+  if (isPlaying) playStartOffset = getCurrentPlaybackTime(); // remember where we stopped
   if (sourceNode) sourceNode.stop();
   isPlaying = false;
 }

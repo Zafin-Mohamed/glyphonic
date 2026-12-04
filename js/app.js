@@ -150,3 +150,42 @@ exportBtn.addEventListener('click', async () => {
     exportBtn.disabled = false;
   }
 });
+// --- Jumping around the song: click or drag on the waveform ---
+
+const waveformArea = document.querySelector('.waveform-wrap');
+let isScrubbing = false;
+let wasPlayingBeforeScrub = false;
+
+// Moves the playhead to where the pointer is.
+function moveToPointer(event) {
+  const rect = waveformArea.getBoundingClientRect();
+  const width = waveformArea.clientWidth;
+  const x = Math.min(Math.max(event.clientX - rect.left - waveformArea.clientLeft, 0), width);
+  playStartOffset = Math.min((x / width) * audioBuffer.duration, audioBuffer.duration - 0.01);
+  updateTimeReadout();
+}
+
+waveformArea.addEventListener('pointerdown', (event) => {
+  if (!audioBuffer || event.button !== 0) return;
+  isScrubbing = true;
+  wasPlayingBeforeScrub = isPlaying;
+  if (isPlaying) pauseAudio(); // the sound stops while you drag
+  waveformArea.setPointerCapture(event.pointerId);
+  moveToPointer(event);
+});
+
+waveformArea.addEventListener('pointermove', (event) => {
+  if (isScrubbing) moveToPointer(event);
+});
+
+function stopScrubbing() {
+  if (!isScrubbing) return;
+  isScrubbing = false;
+  if (wasPlayingBeforeScrub) {
+    playAudio(getCurrentPlaybackTime()); // carry on playing from the new spot
+    requestAnimationFrame(playbackLoop);
+  }
+}
+
+waveformArea.addEventListener('pointerup', stopScrubbing);
+waveformArea.addEventListener('pointercancel', stopScrubbing);

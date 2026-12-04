@@ -198,7 +198,7 @@ a { color: var(--fg); }
   font-family: 'Doto', var(--mono);
   font-weight: 700;
   font-size: 18px;
-  color: var(--muted);
+  color: var(--fg);
   white-space: nowrap;
 }
 
@@ -630,4 +630,19 @@ footer p { margin: 0 0 8px; }
   margin: 14px 0 0;
   font-size: 13px;
   color: var(--muted);
+}
+.waveform-wrap {
+  cursor: ew-resize;
+  touch-action: pan-y; /* on a phone, vertical swipes still scroll the page */
+}
+
+.playhead::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
 }

@@ -30,7 +30,7 @@
 
   <section class="panel" id="load-panel">
     <div class="panel-head">
-      <h2>1. Load a song</h2>
+      <h2>Load a song</h2>
       <span class="hint">Any audio file works: MP3, WAV, OGG, M4A and so on. It gets converted to the format your phone needs when you export.</span>
     </div>
     <div class="load-row">
@@ -47,13 +47,13 @@
 
   <section class="panel" id="editor-panel" hidden>
     <div class="panel-head">
-      <h2>2. Compose</h2>
+      <h2>Compose</h2>
       <span class="hint">Generate a light show automatically and press play to watch the preview. You can also click a zone lane to add a hit yourself, click a hit to remove it, or drag its edge to change its length.</span>
     </div>
 
     <div class="editor-layout">
       <div class="editor-main">
-        <div class="waveform-wrap">
+        <div class="waveform-wrap" title="Click or drag to jump to any part of the song">
           <canvas id="waveform" height="120"></canvas>
           <div class="playhead" id="playhead"></div>
         </div>
@@ -147,7 +147,7 @@
 
   <section class="panel" id="export-panel" hidden>
     <div class="panel-head">
-      <h2>3. Export</h2>
+      <h2>Export</h2>
       <span class="hint">Saves a new .ogg file with the light show inside it. Copy that file to your phone (steps below).</span>
     </div>
     <div class="export-row">
@@ -166,9 +166,9 @@
       <p>These steps come from Nothing's support pages and the Nothing community, so the menu names on your 4a might be a little different.</p>
     </details>
 
-    <details class="notice">
+        <details class="notice">
       <summary>Before you use this</summary>
-      <p>Glyphonic is not made by Nothing and has no connection to Nothing Technology Limited. It uses an unofficial file format that other people worked out, so a Nothing OS update could stop it from working. I have only tested it on my own Nothing Phone (4a). If you try it on another phone or Android version, please tell me how it went. The <a href="https://github.com/SebiAi/custom-nothing-glyph-tools/blob/main/docs/9_Technical%20Details.md" target="_blank" rel="noopener">format documentation</a> this is built on is worth a read.</p>
+      <p>Glyphonic is not made by Nothing and has no connection to Nothing Technology Limited. It uses an unofficial file format that other people worked out, so a Nothing OS update could stop it from working. I have only tested it on my own Nothing Phone (4a). If you try it on another phone or Android version, please tell me how it went.</p>
     </details>
   </section>
 
@@ -176,10 +176,12 @@
 
 <footer>
   <p>Glyphonic is free and open source. Your audio is never uploaded. It stays in your browser. Not affiliated with Nothing Technology Limited.</p>
-  <p>
+    <p>
     <a href="https://github.com/Zafin-Mohamed/glyphonic" target="_blank" rel="noopener">GitHub</a>
     ·
     <a href="https://github.com/Zafin-Mohamed/glyphonic/issues" target="_blank" rel="noopener">Report a problem, or a song that feels off</a>
+    ·
+    <a href="https://github.com/SebiAi/custom-nothing-glyph-tools/blob/main/docs/9_Technical%20Details.md" target="_blank" rel="noopener">File format notes by SebiAi</a>
   </p>
 </footer>
 
