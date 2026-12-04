@@ -146,11 +146,11 @@ function startResize(zoneIndex, hitIndex, lane) {
 
 function updateHitLengthHint(ms) {
   if (ms <= 70) {
-    hitLengthHint.innerHTML = '<strong>Snappy</strong> — crisp flashes, best for fast or high-energy songs';
+    hitLengthHint.innerHTML = '<strong>Snappy:</strong> short, crisp flashes. Good for fast songs.';
   } else if (ms <= 150) {
-    hitLengthHint.innerHTML = '<strong>Balanced</strong> — works well for most songs';
+    hitLengthHint.innerHTML = '<strong>Balanced:</strong> works for most songs.';
   } else {
-    hitLengthHint.innerHTML = '<strong>Ambient</strong> — longer glows, best for slow or atmospheric songs';
+    hitLengthHint.innerHTML = '<strong>Ambient:</strong> longer glows. Good for slow songs.';
   }
 }
 

@@ -3,10 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Glyphonic — Nothing Phone (4a) light composer</title>
+<title>Glyphonic - light shows for the Nothing Phone (4a)</title>
+<meta name="description" content="A free tool that makes your Nothing Phone (4a) Glyph Bar light up in time with your own ringtones and notification sounds. It runs in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a0a0a'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23d6001c'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -16,15 +18,20 @@
     <span class="brand-mark" aria-hidden="true"></span>
     <h1>Glyphonic</h1>
   </div>
-  <p class="tagline">Sync your Nothing Phone (4a) Glyph Bar to any ringtone or notification tone. Free. Open source. Runs entirely in your browser.</p>
+  <p class="tagline">Make your Nothing Phone (4a) Glyph Bar light up to any ringtone or notification sound. It's free, open source, and everything runs in your browser.</p>
+  <p class="steps-line">Load a song, generate the light show, watch the preview, then export it.</p>
 </header>
 
 <main>
 
+  <div class="browser-note" id="browser-note" hidden>
+    Export only works in a recent Chrome or Edge, because they have the audio encoder it needs. You can still load a song and preview the lights here.
+  </div>
+
   <section class="panel" id="load-panel">
     <div class="panel-head">
-      <h2>01 — Load audio</h2>
-      <span class="hint">Any audio file works (MP3, WAV, OGG, M4A…). We convert it to the format your phone needs when you export.</span>
+      <h2>1. Load a song</h2>
+      <span class="hint">Any audio file works: MP3, WAV, OGG, M4A and so on. It gets converted to the format your phone needs when you export.</span>
     </div>
     <div class="load-row">
       <label class="file-drop" for="file-input">
@@ -40,8 +47,8 @@
 
   <section class="panel" id="editor-panel" hidden>
     <div class="panel-head">
-      <h2>02 — Compose</h2>
-      <span class="hint">Click a zone lane to place a light hit at that moment. Click a hit to remove it. Drag its edge to resize.</span>
+      <h2>2. Compose</h2>
+      <span class="hint">Generate a light show automatically and press play to watch the preview. You can also click a zone lane to add a hit yourself, click a hit to remove it, or drag its edge to change its length.</span>
     </div>
 
     <div class="editor-layout">
@@ -52,7 +59,7 @@
         </div>
 
         <div class="zones" id="zones">
-          <!-- 6 zone lanes injected by js/editor.js, matching the Glyph Bar's 6 columns -->
+          <!-- zone lanes injected by js/editor.js -->
         </div>
       </div>
 
@@ -61,54 +68,87 @@
           <div class="glyph-bar" id="glyph-bar"></div>
           <div class="glyph-labels" id="glyph-labels"></div>
         </div>
-        <span class="glyph-caption">Live preview.<br>Press play to see it.</span>
+        <span class="glyph-caption">Preview.<br>Press play to see the lights.</span>
       </aside>
     </div>
 
-    <div class="editor-tools">
-      <label class="field">
-        Hit length
-        <input type="range" id="hit-length" min="1" max="30" value="4">
-        <output id="hit-length-out">66 ms</output>
-        <span class="slider-hint" id="hit-length-hint"></span>
-      </label>
-      <label class="field">
-        Brightness
-        <input type="range" id="hit-brightness" min="1" max="4095" value="4095">
-        <output id="hit-brightness-out">4095</output>
-      </label>
-      <label class="field">
-        <input type="checkbox" id="camera-zone-toggle">
-        Include red camera light (experimental, unofficial)
-      </label>
-      <label class="field">
-        <input type="checkbox" id="drop-sweeps" checked>
-        Drop sweeps (light wave at big moments)
-      </label>
-      <label class="field">
-        Light density
-        <select id="light-density">
-          <option value="calm">Calm (fewer lights)</option>
-          <option value="balanced" selected>Balanced</option>
-          <option value="busy">Busy (more lights)</option>
-        </select>
-      </label>
-      <label class="field">
-        Follow
-        <select id="follow-mode">
-          <option value="all" selected>All sounds</option>
-          <option value="drums">Drums only</option>
-        </select>
-      </label>
-      <button id="auto-generate-btn" class="btn btn-primary">Auto-generate light show</button>
-      <button id="clear-btn" class="btn btn-ghost">Clear all hits</button>
+    <div class="tools">
+
+      <div class="tool-group">
+        <h3 class="tool-title">Auto-generate</h3>
+
+        <div class="tool-row">
+          <label class="field">
+            <span class="field-label">Light density</span>
+            <select id="light-density">
+              <option value="calm">Calm (fewer lights)</option>
+              <option value="balanced" selected>Balanced</option>
+              <option value="busy">Busy (more lights)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Follow</span>
+            <select id="follow-mode">
+              <option value="all" selected>All sounds</option>
+              <option value="drums">Drums only</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="check">
+          <input type="checkbox" id="drop-sweeps" checked>
+          <span>
+            <strong>Drop effects</strong>
+            <small>All zones light up together at big moments, like a drop</small>
+          </span>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="camera-zone-toggle">
+          <span>
+            <strong>Include the red camera light</strong>
+            <small>Experimental and unofficial</small>
+          </span>
+        </label>
+
+        <div class="tool-actions">
+          <button id="auto-generate-btn" class="btn btn-primary">Auto-generate light show</button>
+        </div>
+      </div>
+
+      <div class="tool-group">
+        <h3 class="tool-title">Edit by hand</h3>
+        <p class="tool-note">These two only change the hits you add yourself. Auto-generate picks its own.</p>
+
+        <label class="field">
+          <span class="field-head">
+            <span class="field-label">Hit length</span>
+            <output id="hit-length-out">66 ms</output>
+          </span>
+          <input type="range" id="hit-length" min="1" max="30" value="4">
+          <span class="slider-hint" id="hit-length-hint"></span>
+        </label>
+
+        <label class="field">
+          <span class="field-head">
+            <span class="field-label">Brightness</span>
+            <output id="hit-brightness-out">4095</output>
+          </span>
+          <input type="range" id="hit-brightness" min="1" max="4095" value="4095">
+        </label>
+
+        <div class="tool-actions">
+          <button id="clear-btn" class="btn btn-ghost">Clear all hits</button>
+        </div>
+      </div>
+
     </div>
   </section>
 
   <section class="panel" id="export-panel" hidden>
     <div class="panel-head">
-      <h2>03 — Export</h2>
-      <span class="hint">Creates a new .ogg file with your light show embedded in it. Then copy it to your phone (steps below).</span>
+      <h2>3. Export</h2>
+      <span class="hint">Saves a new .ogg file with the light show inside it. Copy that file to your phone (steps below).</span>
     </div>
     <div class="export-row">
       <input type="text" id="composition-title" placeholder="Composition title" maxlength="60">
@@ -119,23 +159,28 @@
     <details class="notice">
       <summary>Put it on your phone</summary>
       <ol>
-        <li>Copy the exported .ogg file to your phone with a USB cable, or send it to yourself on WhatsApp or Signal. Avoid Google Drive, it can change the file and break the light data.</li>
-        <li>On the phone, move the file into <strong>Internal storage → Ringtones → Compositions</strong> (create the folder if it doesn't exist).</li>
+        <li>Copy the exported .ogg file to your phone with a USB cable, or send it to yourself on WhatsApp or Signal. Don't use Google Drive, it can change the file and break the light data.</li>
+        <li>On the phone, move the file into <strong>Internal storage → Ringtones → Compositions</strong> (make the folder if it isn't there).</li>
         <li>Open <strong>Settings → Glyph Interface → Ringtones</strong> and pick your composition. Notification sounds work the same way.</li>
       </ol>
-      <p>These steps come from Nothing's support pages and the Nothing community. Menu names on the Phone (4a) may differ slightly.</p>
+      <p>These steps come from Nothing's support pages and the Nothing community, so the menu names on your 4a might be a little different.</p>
     </details>
 
     <details class="notice">
       <summary>Before you use this</summary>
-      <p>This project uses a documented but unofficial file format and is not affiliated with, endorsed by, or sponsored by Nothing Technology Limited. It has not been verified on every phone or OS version. Test it on your own device before relying on it, and expect the first few exports to need debugging. See the <a href="https://github.com/SebiAi/custom-nothing-glyph-tools/blob/main/docs/9_Technical%20Details.md" target="_blank" rel="noopener">technical spec this is built on</a> for details.</p>
+      <p>Glyphonic is not made by Nothing and has no connection to Nothing Technology Limited. It uses an unofficial file format that other people worked out, so a Nothing OS update could stop it from working. I have only tested it on my own Nothing Phone (4a). If you try it on another phone or Android version, please tell me how it went. The <a href="https://github.com/SebiAi/custom-nothing-glyph-tools/blob/main/docs/9_Technical%20Details.md" target="_blank" rel="noopener">format documentation</a> this is built on is worth a read.</p>
     </details>
   </section>
 
 </main>
 
 <footer>
-  <p>Glyphonic is free, open source, and runs entirely client-side — your audio never leaves your browser. Not affiliated with Nothing Technology Limited.</p>
+  <p>Glyphonic is free and open source. Your audio is never uploaded. It stays in your browser. Not affiliated with Nothing Technology Limited.</p>
+  <p>
+    <a href="https://github.com/Zafin-Mohamed/glyphonic" target="_blank" rel="noopener">GitHub</a>
+    ·
+    <a href="https://github.com/Zafin-Mohamed/glyphonic/issues" target="_blank" rel="noopener">Report a problem, or a song that feels off</a>
+  </p>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
@@ -147,5 +192,9 @@
 <script src="js/editor.js"></script>
 <script src="js/preview.js"></script>
 <script src="js/app.js"></script>
+<script>
+  // Exporting needs the browser's built-in Opus encoder (Chrome, Edge). Say so up front if it's missing.
+  if (typeof AudioEncoder === 'undefined') document.getElementById('browser-note').hidden = false;
+</script>
 </body>
 </html>
