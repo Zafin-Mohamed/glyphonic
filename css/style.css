@@ -646,3 +646,70 @@ footer p { margin: 0 0 8px; }
   border-radius: 50%;
   background: var(--accent);
 }
+/* --- Hit length buttons --- */
+
+.field-caption {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.seg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.seg small {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.seg:hover { border-color: var(--fg); }
+
+.seg.is-on {
+  border-color: var(--accent);
+  background: rgba(214, 0, 28, 0.12);
+}
+
+.seg.is-on small { color: var(--fg); }
+
+/* --- Playhead: a light line so it shows up over the red waveform --- */
+
+.playhead {
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fg);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.playhead::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--fg);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}

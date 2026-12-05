@@ -118,22 +118,26 @@
 
       <div class="tool-group">
         <h3 class="tool-title">Edit by hand</h3>
-        <p class="tool-note">These two only change the hits you add yourself. Auto-generate picks its own.</p>
+        <p class="tool-note">A hit is one flash of a zone. These two only change the hits you add yourself. Auto-generate picks its own.</p>
 
-        <label class="field">
-          <span class="field-head">
-            <span class="field-label">Hit length</span>
-            <output id="hit-length-out">66 ms</output>
-          </span>
-          <input type="range" id="hit-length" min="1" max="30" value="4">
+        <div class="field">
+          <span class="field-label">Hit length</span>
+          <span class="field-caption">How long a light stays on each time it flashes. It is measured in milliseconds (ms): 1000 ms is one second.</span>
+          <div class="segmented" id="hit-length-options">
+            <button type="button" class="seg" data-frames="3" aria-pressed="false">Snappy<small>50 ms</small></button>
+            <button type="button" class="seg is-on" data-frames="6" aria-pressed="true">Balanced<small>100 ms</small></button>
+            <button type="button" class="seg" data-frames="12" aria-pressed="false">Smooth<small>200 ms</small></button>
+            <button type="button" class="seg" data-frames="18" aria-pressed="false">Ambient<small>300 ms</small></button>
+          </div>
           <span class="slider-hint" id="hit-length-hint"></span>
-        </label>
+        </div>
 
         <label class="field">
           <span class="field-head">
             <span class="field-label">Brightness</span>
-            <output id="hit-brightness-out">4095</output>
+            <output id="hit-brightness-out">100%</output>
           </span>
+          <span class="field-caption">How bright each light you add is.</span>
           <input type="range" id="hit-brightness" min="1" max="4095" value="4095">
         </label>
 
@@ -166,7 +170,7 @@
       <p>These steps come from Nothing's support pages and the Nothing community, so the menu names on your 4a might be a little different.</p>
     </details>
 
-        <details class="notice">
+    <details class="notice">
       <summary>Before you use this</summary>
       <p>Glyphonic is not made by Nothing and has no connection to Nothing Technology Limited. It uses an unofficial file format that other people worked out, so a Nothing OS update could stop it from working. I have only tested it on my own Nothing Phone (4a). If you try it on another phone or Android version, please tell me how it went.</p>
     </details>
@@ -176,7 +180,7 @@
 
 <footer>
   <p>Glyphonic is free and open source. Your audio is never uploaded. It stays in your browser. Not affiliated with Nothing Technology Limited.</p>
-    <p>
+  <p>
     <a href="https://github.com/Zafin-Mohamed/glyphonic" target="_blank" rel="noopener">GitHub</a>
     ·
     <a href="https://github.com/Zafin-Mohamed/glyphonic/issues" target="_blank" rel="noopener">Report a problem, or a song that feels off</a>

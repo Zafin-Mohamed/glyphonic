@@ -1,19 +1,28 @@
 // editor.js
-// Turns the 6 (or 7) Glyph zones into clickable lanes where the user
-// places "light hits" — moments when a zone should light up.
+// Turns the 6 (or 7) Glyph zones into clickable lanes where you add light hits
+// by hand, and wires up the controls for it.
 
 const ZONE_LABELS = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'CAM'];
 const STANDARD_ZONE_COUNT = 6;
 const FRAME_SECONDS = 1 / 60; // the Glyph format works in 60Hz frames (16.666ms each)
 
 // zoneHits[i] is an array of hits for zone i. Index 6 is the unofficial
-// red camera-indicator zone, only used if the user opts in.
+// red camera light, only used if the user ticks its box.
 let zoneHits = [[], [], [], [], [], [], []];
 let includeCameraZone = false;
 
+// How long a light you add by hand stays on, in frames (60 frames = 1 second),
+// with the hint shown for each choice.
+const HIT_LENGTH_HINTS = {
+  3: 'Sharp, quick flashes. Best for fast songs.',
+  6: 'Works well for most songs.',
+  12: 'Softer flashes that linger a little.',
+  18: 'Long glows. Best for slow songs.',
+};
+let hitFrames = 6;
+
 const zonesContainer = document.getElementById('zones');
-const hitLengthInput = document.getElementById('hit-length');
-const hitLengthOut = document.getElementById('hit-length-out');
+const hitLengthButtons = document.querySelectorAll('#hit-length-options .seg');
 const hitLengthHint = document.getElementById('hit-length-hint');
 const hitBrightnessInput = document.getElementById('hit-brightness');
 const hitBrightnessOut = document.getElementById('hit-brightness-out');
@@ -33,7 +42,7 @@ function secondsToPixel(seconds, laneWidth) {
 }
 
 // Builds the zone lanes from scratch. Called once audio loads, and
-// again whenever the camera zone toggle changes.
+// again whenever the camera light box is ticked or unticked.
 function renderZones() {
   zonesContainer.innerHTML = '';
   const zoneCount = includeCameraZone ? 7 : STANDARD_ZONE_COUNT;
@@ -50,7 +59,7 @@ function renderZones() {
 
     lane.addEventListener('click', (e) => {
       // If the click landed on an existing hit (or its resize handle),
-      // that element's own listener handles it — don't also place a new one.
+      // that element's own listener handles it, so don't also add a new one.
       if (e.target.closest('.zone-hit')) return;
 
       const rect = lane.getBoundingClientRect();
@@ -65,11 +74,10 @@ function renderZones() {
   renderAllHits();
 }
 
-// Adds a new hit to a zone at the given start time, using whatever
-// the length/brightness sliders are currently set to.
+// Adds a new hit to a zone at the given start time, using the chosen
+// hit length and the brightness slider.
 function placeHit(zoneIndex, startSeconds) {
-  const frames = parseInt(hitLengthInput.value, 10);
-  const lengthSeconds = frames * FRAME_SECONDS;
+  const lengthSeconds = hitFrames * FRAME_SECONDS;
   const brightness = parseInt(hitBrightnessInput.value, 10);
 
   zoneHits[zoneIndex].push({
@@ -82,8 +90,8 @@ function placeHit(zoneIndex, startSeconds) {
 }
 
 // Redraws every hit block in every visible lane, based on zoneHits.
-// We just clear and rebuild rather than tracking individual DOM nodes —
-// simpler to reason about, and there are never enough hits for this to be slow.
+// We clear and rebuild instead of tracking individual elements, which is
+// simpler, and there are never enough hits for this to be slow.
 function renderAllHits() {
   const lanes = zonesContainer.querySelectorAll('.zone-lane');
 
@@ -102,7 +110,7 @@ function renderAllHits() {
 
       // Click a hit to remove it.
       hitEl.addEventListener('click', (e) => {
-        e.stopPropagation(); // don't let this bubble up and place a new hit too
+        e.stopPropagation(); // don't let this bubble up and add a new hit too
         zoneHits[zoneIndex].splice(hitIndex, 1);
         renderAllHits();
       });
@@ -142,28 +150,28 @@ function startResize(zoneIndex, hitIndex, lane) {
   document.addEventListener('mouseup', onMouseUp);
 }
 
-// --- Slider wiring ---
+// --- Hit length buttons ---
 
-function updateHitLengthHint(ms) {
-  if (ms <= 70) {
-    hitLengthHint.innerHTML = '<strong>Snappy:</strong> short, crisp flashes. Good for fast songs.';
-  } else if (ms <= 150) {
-    hitLengthHint.innerHTML = '<strong>Balanced:</strong> works for most songs.';
-  } else {
-    hitLengthHint.innerHTML = '<strong>Ambient:</strong> longer glows. Good for slow songs.';
-  }
+function chooseHitLength(frames) {
+  hitFrames = frames;
+  hitLengthButtons.forEach((button) => {
+    const isChosen = Number(button.dataset.frames) === frames;
+    button.classList.toggle('is-on', isChosen);
+    button.setAttribute('aria-pressed', String(isChosen));
+  });
+  hitLengthHint.textContent = HIT_LENGTH_HINTS[frames];
 }
 
-hitLengthInput.addEventListener('input', () => {
-  const ms = Math.round(parseInt(hitLengthInput.value, 10) * FRAME_SECONDS * 1000);
-  hitLengthOut.textContent = `${ms} ms`;
-  updateHitLengthHint(ms);
+hitLengthButtons.forEach((button) => {
+  button.addEventListener('click', () => chooseHitLength(Number(button.dataset.frames)));
 });
 
-updateHitLengthHint(Math.round(parseInt(hitLengthInput.value, 10) * FRAME_SECONDS * 1000)); // show the right hint immediately on page load, not just after the first drag
+chooseHitLength(hitFrames); // show the right hint from the start
+
+// --- Brightness, clear, and the camera light ---
 
 hitBrightnessInput.addEventListener('input', () => {
-  hitBrightnessOut.textContent = hitBrightnessInput.value;
+  hitBrightnessOut.textContent = Math.round((hitBrightnessInput.value / 4095) * 100) + '%';
 });
 
 clearBtn.addEventListener('click', () => {
