@@ -23,8 +23,8 @@ fileInput.addEventListener('change', async (event) => {
   pauseAudio();
   playStartOffset = 0;
   playBtn.textContent = '▶';
-  zoneHits = [[], [], [], [], [], [], []];
-
+    zoneHits = [[], [], [], [], [], [], []];
+  lastAnalysis = null; // a new song: forget the light show of the old onex
   fileDropLabel.textContent = file.name; // show the filename instead of the placeholder text
   editorPanel.hidden = false; // reveal BEFORE loading, so the canvas has real size to measure
 

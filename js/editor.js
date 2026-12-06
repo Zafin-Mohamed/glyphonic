@@ -1,6 +1,6 @@
 // editor.js
 // Turns the 6 (or 7) Glyph zones into clickable lanes where you add light hits
-// by hand, and wires up the controls for it.
+// by hand, and wires up the controls for them.
 
 const ZONE_LABELS = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'CAM'];
 const STANDARD_ZONE_COUNT = 6;
@@ -11,8 +11,9 @@ const FRAME_SECONDS = 1 / 60; // the Glyph format works in 60Hz frames (16.666ms
 let zoneHits = [[], [], [], [], [], [], []];
 let includeCameraZone = false;
 
-// How long a light you add by hand stays on, in frames (60 frames = 1 second),
-// with the hint shown for each choice.
+// How long a light stays on, in frames (60 frames = 1 second), with the hint
+// shown for each choice. It applies to the automatic lights (6 frames is their
+// normal length) and to the hits you add by hand.
 const HIT_LENGTH_HINTS = {
   3: 'Sharp, quick flashes. Best for fast songs.',
   6: 'Works well for most songs.',
@@ -28,6 +29,7 @@ const hitBrightnessInput = document.getElementById('hit-brightness');
 const hitBrightnessOut = document.getElementById('hit-brightness-out');
 const clearBtn = document.getElementById('clear-btn');
 const cameraToggle = document.getElementById('camera-zone-toggle');
+const dropEffectsToggle = document.getElementById('drop-sweeps');
 
 // Converts a click's x position inside a lane into a time in seconds,
 // based on how wide the lane is and how long the whole song is.
@@ -150,6 +152,13 @@ function startResize(zoneIndex, hitIndex, lane) {
   document.addEventListener('mouseup', onMouseUp);
 }
 
+// If a light show has been generated, rebuilds it with the current settings
+// (hit length, drop effects, camera light). Nothing happens before the first generate.
+function refreshAutoLights() {
+  if (!lastAnalysis) return; // lastAnalysis comes from glyphFormat.js
+  showAutoLights({ sweeps: dropEffectsToggle.checked, camera: includeCameraZone, lengthScale: hitFrames / 6 });
+}
+
 // --- Hit length buttons ---
 
 function chooseHitLength(frames) {
@@ -160,6 +169,7 @@ function chooseHitLength(frames) {
     button.setAttribute('aria-pressed', String(isChosen));
   });
   hitLengthHint.textContent = HIT_LENGTH_HINTS[frames];
+  refreshAutoLights();
 }
 
 hitLengthButtons.forEach((button) => {
@@ -168,7 +178,7 @@ hitLengthButtons.forEach((button) => {
 
 chooseHitLength(hitFrames); // show the right hint from the start
 
-// --- Brightness, clear, and the camera light ---
+// --- Brightness, clear, camera light and drop effects ---
 
 hitBrightnessInput.addEventListener('input', () => {
   hitBrightnessOut.textContent = Math.round((hitBrightnessInput.value / 4095) * 100) + '%';
@@ -176,10 +186,14 @@ hitBrightnessInput.addEventListener('input', () => {
 
 clearBtn.addEventListener('click', () => {
   zoneHits = [[], [], [], [], [], [], []];
+  lastAnalysis = null; // starting over, so the old light show is forgotten too
   renderAllHits();
 });
 
 cameraToggle.addEventListener('change', () => {
   includeCameraZone = cameraToggle.checked;
   renderZones();
+  refreshAutoLights();
 });
+
+dropEffectsToggle.addEventListener('change', refreshAutoLights);

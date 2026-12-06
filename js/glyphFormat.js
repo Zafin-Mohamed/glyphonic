@@ -803,11 +803,14 @@ function findTogetherMoments(events) {
 }
 
 // Turns the analysis into the light hits for every zone (a list of 7 lists).
-function buildLightShow(analysis, { sweeps = true, camera = false } = {}) {
+// lengthScale makes every light stay on longer (above 1) or shorter (below 1).
+function buildLightShow(analysis, { sweeps = true, camera = false, lengthScale = 1 } = {}) {
   const lights = [[], [], [], [], [], [], []];
   const { loudness, beats, zoneRegions } = analysis;
   const drops = sweeps ? analysis.drops : [];
   const effects = drops.map((drop) => makeDropEffect(drop, beats, camera));
+  const flashSeconds = Math.max(3, Math.round(5 * lengthScale)) * FRAME_SECONDS;  // the flash of the whole bar
+  const cameraSeconds = Math.max(2, Math.round(3 * lengthScale)) * FRAME_SECONDS; // the red camera light
 
   // while a drop effect holds a zone, normal lights leave it alone
   const isHeld = (zone, seconds) => drops.some((drop, i) => seconds >= drop.seconds && seconds < (effects[i].freeAt[zone] === undefined ? -1 : effects[i].freeAt[zone]));
@@ -827,14 +830,14 @@ function buildLightShow(analysis, { sweeps = true, camera = false } = {}) {
   const { moments, used, quiet } = findTogetherMoments(events);
   moments.forEach((moment) => {
     const brightness = Math.round(4095 * Math.max(0.7, quietShare(moment.seconds)));
-    for (let zone = 0; zone < (camera ? 7 : 6); zone++) add(zone, moment.seconds, moment.seconds + 5 * FRAME_SECONDS, brightness);
+    for (let zone = 0; zone < (camera ? 7 : 6); zone++) add(zone, moment.seconds, moment.seconds + flashSeconds, brightness);
   });
 
   events.forEach((hit) => {
     if (used.has(hit) || quiet.has(hit)) return; // part of a flash of the whole bar, or too weak in a crowded moment
     const region = zoneRegions[hit.regionIndex];
     const zone = zoneForRegion(hit.regionIndex);
-    const lengthSeconds = region.hitFrames * FRAME_SECONDS;
+    const lengthSeconds = region.hitFrames * lengthScale * FRAME_SECONDS;
 
     // strength 1 = just above the bar, 2.2 or more = a clear, strong hit
     const power = Math.min(1, Math.max(0, (hit.strength - 1) / 1.2));
@@ -859,17 +862,30 @@ function buildLightShow(analysis, { sweeps = true, camera = false } = {}) {
     }
 
     // the red camera light flashes on the strongest low hits
-    if (camera && hit.regionIndex <= 1 && hit.strength >= CAMERA_MIN_STRENGTH) add(6, hit.seconds, hit.seconds + 3 * FRAME_SECONDS, 4095);
+    if (camera && hit.regionIndex <= 1 && hit.strength >= CAMERA_MIN_STRENGTH) add(6, hit.seconds, hit.seconds + cameraSeconds, 4095);
   });
 
   effects.forEach((effect) => effect.hits.forEach((h) => lights[h.zone].push({ start: h.start, end: h.end, brightness: h.brightness })));
   return lights;
 }
 
+// The most recent analysis of the song. We keep it so the light show can be
+// rebuilt with different settings (hit length, drop effects, camera light)
+// straight away, without analysing the song again.
+let lastAnalysis = null;
+
+// Builds the automatic lights from the last analysis and puts them in the
+// editor. Lights you added by hand stay where they are.
+function showAutoLights({ sweeps, camera, lengthScale }) {
+  if (!lastAnalysis) return;
+  const lights = buildLightShow(lastAnalysis, { sweeps, camera, lengthScale });
+  lights.forEach((zone) => zone.forEach((hit) => { hit.auto = true; }));
+  zoneHits = zoneHits.map((zone, i) => zone.filter((hit) => !hit.auto).concat(lights[i]));
+  renderAllHits();
+}
+
 async function autoGenerateLightShow(density = 'balanced', sweeps = true, focus = 'all') {
   const samples = await downmixForAnalysis(audioBuffer);
-  const analysis = await analyzeRhythm(samples, density, focus);
-
-  zoneHits = buildLightShow(analysis, { sweeps, camera: includeCameraZone });
-  renderAllHits();
+  lastAnalysis = await analyzeRhythm(samples, density, focus);
+  showAutoLights({ sweeps, camera: includeCameraZone, lengthScale: hitFrames / 6 });
 }

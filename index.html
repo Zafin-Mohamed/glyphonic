@@ -75,7 +75,7 @@
     <div class="tools">
 
       <div class="tool-group">
-        <h3 class="tool-title">Auto-generate</h3>
+        <h3 class="tool-title">Auto-generate settings</h3>
 
         <div class="tool-row">
           <label class="field">
@@ -85,6 +85,7 @@
               <option value="balanced" selected>Balanced</option>
               <option value="busy">Busy (more lights)</option>
             </select>
+            <span class="field-caption">How many lights there are. Calm uses fewer, Busy uses more.</span>
           </label>
           <label class="field">
             <span class="field-label">Follow</span>
@@ -92,6 +93,7 @@
               <option value="all" selected>All sounds</option>
               <option value="drums">Drums only</option>
             </select>
+            <span class="field-caption">All sounds follows everything you hear. Drums only follows the beat and ignores vocals and melody.</span>
           </label>
         </div>
 
@@ -110,15 +112,11 @@
             <small>Experimental and unofficial</small>
           </span>
         </label>
-
-        <div class="tool-actions">
-          <button id="auto-generate-btn" class="btn btn-primary">Auto-generate light show</button>
-        </div>
       </div>
 
       <div class="tool-group">
-        <h3 class="tool-title">Edit by hand</h3>
-        <p class="tool-note">A hit is one flash of a zone. These two only change the hits you add yourself. Auto-generate picks its own.</p>
+        <h3 class="tool-title">Hits</h3>
+        <p class="tool-note">A hit is one flash of a zone. Hit length applies to every light. Brightness only applies to hits you add yourself.</p>
 
         <div class="field">
           <span class="field-label">Hit length</span>
@@ -146,6 +144,11 @@
         </div>
       </div>
 
+    </div>
+
+    <div class="generate-row">
+      <button id="auto-generate-btn" class="btn btn-primary btn-large">Auto-generate light show</button>
+      <p class="generate-note">This takes a few seconds. Hits you added by hand are kept.</p>
     </div>
   </section>
 
