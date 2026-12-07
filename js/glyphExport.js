@@ -20,8 +20,7 @@ function buildAuthorCsv(hitsByZone, columns, durationSeconds) {
       let endFrame = Math.ceil(hit.end * FRAMES_PER_SECOND);
       if (endFrame <= startFrame) endFrame = startFrame + 1; // every hit lasts at least one frame
       endFrame = Math.min(endFrame, frames);
-      const brightness = Math.max(0, Math.min(4095, Math.round(hit.brightness)));
-
+            const brightness = Math.max(0, Math.min(4095, Math.round(hit.brightness * brightnessScale))); // brightnessScale: the Brightness slider (editor.js)
       for (let f = startFrame; f < endFrame; f++) {
         const index = f * columns + zone;
         if (brightness > grid[index]) grid[index] = brightness; // overlapping hits: brightest wins

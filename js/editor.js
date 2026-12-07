@@ -11,6 +11,9 @@ const FRAME_SECONDS = 1 / 60; // the Glyph format works in 60Hz frames (16.666ms
 let zoneHits = [[], [], [], [], [], [], []];
 let includeCameraZone = false;
 
+// How bright all the lights are, from 0 to 1. It scales the preview and the exported file.
+let brightnessScale = 1;
+
 // How long a light stays on, in frames (60 frames = 1 second), with the hint
 // shown for each choice. It applies to the automatic lights (6 frames is their
 // normal length) and to the hits you add by hand.
@@ -76,16 +79,14 @@ function renderZones() {
   renderAllHits();
 }
 
-// Adds a new hit to a zone at the given start time, using the chosen
-// hit length and the brightness slider.
+// Adds a new hit to a zone at the given start time, using the chosen hit length.
 function placeHit(zoneIndex, startSeconds) {
   const lengthSeconds = hitFrames * FRAME_SECONDS;
-  const brightness = parseInt(hitBrightnessInput.value, 10);
 
   zoneHits[zoneIndex].push({
     start: startSeconds,
     end: startSeconds + lengthSeconds,
-    brightness,
+    brightness: 4095, // full brightness: the Brightness slider scales every light together
   });
 
   renderAllHits();
@@ -181,7 +182,9 @@ chooseHitLength(hitFrames); // show the right hint from the start
 // --- Brightness, clear, camera light and drop effects ---
 
 hitBrightnessInput.addEventListener('input', () => {
-  hitBrightnessOut.textContent = Math.round((hitBrightnessInput.value / 4095) * 100) + '%';
+  brightnessScale = hitBrightnessInput.value / 4095;
+  hitBrightnessOut.textContent = Math.round(brightnessScale * 100) + '%';
+  showBrightnessSample(); // preview.js: light the preview bar so you can see this brightness
 });
 
 clearBtn.addEventListener('click', () => {

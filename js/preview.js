@@ -26,6 +26,7 @@ GLYPH_NAMES.forEach((name, zone) => {
 
 // How bright (0 to 1) is a zone during a given frame? This uses exactly the
 // same rule as the export, so what you see here is what the phone gets.
+// brightnessScale is the Brightness slider (editor.js).
 function getZoneLevel(hits, frame) {
   let level = 0;
   for (const hit of hits) {
@@ -33,7 +34,7 @@ function getZoneLevel(hits, frame) {
     let endFrame = Math.ceil(hit.end * FRAMES_PER_SECOND);
     if (endFrame <= startFrame) endFrame = startFrame + 1;
     if (frame >= startFrame && frame < endFrame) {
-      level = Math.max(level, hit.brightness / 4095);
+      level = Math.max(level, (hit.brightness / 4095) * brightnessScale);
     }
   }
   return level;
@@ -52,6 +53,21 @@ function updateGlyphPreview(timeSeconds) {
     const level = (isPlaying && enabled) ? getZoneLevel(zoneHits[zone], frame) : 0;
     segment.style.setProperty('--level', level.toFixed(3));
   }
+}
+
+// When the song is paused, moving the Brightness slider lights the whole bar
+// at that brightness for a moment, so you can see what it looks like.
+let brightnessSampleTimer = null;
+function showBrightnessSample() {
+  if (isPlaying) return; // while the song plays, the preview already follows the slider
+
+  glyphSegments.forEach((segment, zone) => {
+    const enabled = zone < 6 || includeCameraZone;
+    segment.style.setProperty('--level', enabled ? brightnessScale.toFixed(3) : '0');
+  });
+
+  clearTimeout(brightnessSampleTimer);
+  brightnessSampleTimer = setTimeout(() => updateGlyphPreview(getCurrentPlaybackTime()), 900);
 }
 
 // When the camera-light checkbox changes, update the preview straight away.
