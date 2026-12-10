@@ -1,6 +1,9 @@
 // app.js
 // This file connects the HTML page to our other JS files.
 
+const MAX_FILE_BYTES = 100 * 1024 * 1024; // refuse files bigger than 100 MB
+const MAX_SONG_SECONDS = 10 * 60;         // and songs longer than 10 minutes
+
 const fileInput = document.getElementById('file-input');
 const fileDropLabel = document.getElementById('file-drop-label');
 const editorPanel = document.getElementById('editor-panel');
@@ -18,6 +21,11 @@ fileInput.addEventListener('change', async (event) => {
   const file = event.target.files[0]; // the file the user picked
 
   if (!file) return; // they clicked but picked nothing — do nothing
+  
+  if (file.size > MAX_FILE_BYTES) {
+    fileDropLabel.textContent = 'That file is very large. Please choose one under 100 MB.';
+    return;
+  }
 
   // Starting fresh: stop any playback and clear hits left over from a previous song.
   pauseAudio();
@@ -39,6 +47,13 @@ fileInput.addEventListener('change', async (event) => {
     return;
   }
 
+    if (audioBuffer.duration > MAX_SONG_SECONDS) {
+    fileDropLabel.textContent = 'That song is longer than 10 minutes. Ringtones are usually well under a minute, so please pick a shorter clip.';
+    editorPanel.hidden = true;
+    exportPanel.hidden = true;
+    transport.hidden = true;
+    return;
+  }
   transport.hidden = false;   // now that audio is loaded, show the play button
   exportPanel.hidden = false; // and the export section
   compositionTitle.value = file.name.replace(/\.[^.]+$/, ''); // default title = file name without extension
@@ -189,3 +204,6 @@ function stopScrubbing() {
 
 waveformArea.addEventListener('pointerup', stopScrubbing);
 waveformArea.addEventListener('pointercancel', stopScrubbing);
+
+// Exporting needs the browser's built-in Opus encoder (Chrome, Edge). Say so up front if it's missing.
+if (typeof AudioEncoder === 'undefined') document.getElementById('browser-note').hidden = false;
