@@ -17,13 +17,49 @@ const compositionTitle = document.getElementById('composition-title');
 const exportBtn = document.getElementById('export-btn');
 const exportStatus = document.getElementById('export-status');
 
+// Finds out how long an audio file is without loading all of it, so a huge
+// file can be refused before it uses a lot of memory. Gives NaN if the
+// browser can't tell.
+function readDuration(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const probe = new Audio();
+    probe.preload = 'metadata';
+    const finish = (value) => {
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+    probe.onloadedmetadata = () => finish(probe.duration);
+    probe.onerror = () => finish(NaN);
+    probe.src = url;
+  });
+}
+
+// Shows a message in the file box and hides everything that needs a song.
+function refuseSong(message) {
+  fileDropLabel.textContent = message;
+  editorPanel.hidden = true;
+  exportPanel.hidden = true;
+  transport.hidden = true;
+}
+
+const TOO_LONG_MESSAGE = 'That song is longer than 10 minutes. Ringtones are usually well under a minute, so please pick a shorter clip.';
+
 fileInput.addEventListener('change', async (event) => {
   const file = event.target.files[0]; // the file the user picked
+  fileInput.value = ''; // so choosing the same file again still works
 
-  if (!file) return; // they clicked but picked nothing — do nothing
-  
+  if (!file) return; // they clicked but picked nothing, so do nothing
+
   if (file.size > MAX_FILE_BYTES) {
-    fileDropLabel.textContent = 'That file is very large. Please choose one under 100 MB.';
+    refuseSong('That file is very large. Please choose one under 100 MB.');
+    return;
+  }
+
+  // Check the length first, before the song is loaded into memory.
+  const length = await readDuration(file);
+  if (length > MAX_SONG_SECONDS) {
+    refuseSong(TOO_LONG_MESSAGE);
     return;
   }
 
@@ -31,8 +67,10 @@ fileInput.addEventListener('change', async (event) => {
   pauseAudio();
   playStartOffset = 0;
   playBtn.textContent = '▶';
-    zoneHits = [[], [], [], [], [], [], []];
-  lastAnalysis = null; // a new song: forget the light show of the old onex
+  zoneHits = [[], [], [], [], [], [], []];
+  lastAnalysis = null; // a new song: forget the light show of the old one
+  autoGenerateBtn.disabled = true; // switched back on once the song has loaded
+
   fileDropLabel.textContent = file.name; // show the filename instead of the placeholder text
   editorPanel.hidden = false; // reveal BEFORE loading, so the canvas has real size to measure
 
@@ -40,22 +78,19 @@ fileInput.addEventListener('change', async (event) => {
     await loadAudioFile(file); // defined in waveform.js
   } catch (error) {
     console.error(error);
-    fileDropLabel.textContent = "Couldn't read that file. Try another MP3, WAV or OGG.";
-    editorPanel.hidden = true;
-    exportPanel.hidden = true;
-    transport.hidden = true;
+    refuseSong("Couldn't read that file. Try another MP3, WAV or OGG.");
     return;
   }
 
-    if (audioBuffer.duration > MAX_SONG_SECONDS) {
-    fileDropLabel.textContent = 'That song is longer than 10 minutes. Ringtones are usually well under a minute, so please pick a shorter clip.';
-    editorPanel.hidden = true;
-    exportPanel.hidden = true;
-    transport.hidden = true;
+  // Some files don't tell their length up front, so check again now.
+  if (audioBuffer.duration > MAX_SONG_SECONDS) {
+    refuseSong(TOO_LONG_MESSAGE);
     return;
   }
+
   transport.hidden = false;   // now that audio is loaded, show the play button
   exportPanel.hidden = false; // and the export section
+  autoGenerateBtn.disabled = false;
   compositionTitle.value = file.name.replace(/\.[^.]+$/, ''); // default title = file name without extension
   setExportStatus('');
   renderZones();              // build the zone lanes now that we know the song's duration
@@ -116,7 +151,7 @@ autoGenerateBtn.addEventListener('click', async () => {
   autoGenerateBtn.disabled = true;
 
   try {
-            await autoGenerateLightShow(
+    await autoGenerateLightShow(
       document.getElementById('light-density').value,
       document.getElementById('drop-sweeps').checked,
       document.getElementById('follow-mode').value
@@ -165,6 +200,7 @@ exportBtn.addEventListener('click', async () => {
     exportBtn.disabled = false;
   }
 });
+
 // --- Jumping around the song: click or drag on the waveform ---
 
 const waveformArea = document.querySelector('.waveform-wrap');

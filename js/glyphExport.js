@@ -77,6 +77,7 @@ async function exportComposition(title, onProgress) {
 
   onProgress('Preparing audio…');
   const audio48k = await resampleTo48kStereo(audioBuffer);
+    leaveHeadroom(audio48k); // turn very loud songs down a little so the phone doesn't crackle
   const totalSamples = audio48k.length;
   const durationSeconds = totalSamples / OPUS_RATE;
 
@@ -109,4 +110,28 @@ async function exportComposition(title, onProgress) {
   });
 
   return new Blob([file], { type: 'audio/ogg' });
+}
+
+// Very loud songs sit right at the top of the volume range. When they are
+// compressed into the phone's format, a few peaks can end up slightly over
+// that top, and the phone cuts them off, which sounds like small crackles.
+// If a song is very loud, this turns it down a little (to 85% of the maximum)
+// to leave some room. Quieter songs are not changed.
+function leaveHeadroom(buffer) {
+  const target = 0.85;
+  let peak = 0;
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < data.length; i++) {
+      const size = Math.abs(data[i]);
+      if (size > peak) peak = size;
+    }
+  }
+  if (peak <= target) return;
+
+  const gain = target / peak;
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < data.length; i++) data[i] *= gain;
+  }
 }
