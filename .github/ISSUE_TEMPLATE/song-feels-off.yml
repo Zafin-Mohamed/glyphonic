@@ -1,0 +1,37 @@
+name: A song feels off
+description: Tell me about a song where the lights do not match the music
+title: "[Song] "
+labels: ["sync"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying Glyphonic. Please don't include personal details like your phone number or email address.
+  - type: input
+    id: song
+    attributes:
+      label: Song and artist
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What felt off?
+      description: For example, "the drop at 0:45 came late" or "the lights ignore the vocals".
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Nothing OS version
+      placeholder: Nothing Phone (4a), Nothing OS 4.0
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      placeholder: Chrome, Edge
+  - type: input
+    id: settings
+    attributes:
+      label: Settings you used
+      description: Light density, Follow, and whether drop effects were on.

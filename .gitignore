@@ -1,0 +1,20 @@
+# music and other media must never be committed
+*.mp3
+*.wav
+*.ogg
+*.m4a
+*.flac
+*.aac
+*.mp4
+*.zip
+
+# secrets and local files
+.env
+.env.*
+*.pem
+*.key
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+node_modules/
