@@ -33,17 +33,19 @@
       <h2>Load a song</h2>
       <span class="hint">Any audio file works: MP3, WAV, OGG, M4A and so on. It gets converted to the format your phone needs when you export.</span>
     </div>
-    <div class="load-row">
+    
+        <div class="load-row">
       <label class="file-drop" for="file-input">
         <input type="file" id="file-input" accept="audio/*,.ogg,.mp3,.wav,.m4a,.flac">
         <span id="file-drop-label">Click to choose an audio file</span>
       </label>
-      <div class="transport" id="transport" hidden>
-        <button id="play-btn" class="btn btn-icon" aria-label="Play">▶</button>
-        <span class="time-readout" id="time-readout">00:00.00 / 00:00.00</span>
-      </div>
     </div>
   </section>
+
+  <div class="transport" id="transport" hidden>
+    <button id="play-btn" class="btn btn-icon" aria-label="Play">▶</button>
+    <span class="time-readout" id="time-readout">00:00.00 / 00:00.00</span>
+  </div>
 
   <section class="panel" id="editor-panel" hidden>
     <div class="panel-head">

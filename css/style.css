@@ -746,3 +746,42 @@ footer p { margin: 0 0 8px; }
   background: #7a0013;
   box-shadow: 0 0 0 1px rgba(255, 150, 160, 0.4);
 }
+
+/* --- Play button and time stay at the top of the screen while you scroll --- */
+.transport {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin-top: 16px;
+  padding: 10px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+/* --- Zone names stay readable on top of the lights --- */
+.zone-label {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(10, 10, 10, 0.75);
+}
+
+/* --- Phones --- */
+@media (max-width: 720px) {
+  .topbar { padding: 32px 20px 20px; }
+  main { padding: 0 20px 60px; }
+  .panel { margin-top: 24px; padding-top: 20px; }
+
+  /* the Auto-generate button goes above the lanes it fills */
+  #editor-panel:not([hidden]) { display: flex; flex-direction: column; }
+  #editor-panel > .panel-head { order: -2; }
+  #editor-panel > .generate-row { order: -1; margin: 0 0 20px; }
+  .btn-large { min-width: 0; width: 100%; }
+
+  /* the Glyph Bar preview sits next to the lanes, so you can watch both */
+  .editor-layout { flex-direction: row; align-items: flex-start; gap: 10px; }
+  .glyph-preview { align-self: flex-start; width: 62px; }
+  .glyph-shell { padding: 10px 8px 10px 10px; border-radius: 20px; gap: 6px; }
+  .glyph-seg { width: 18px; height: 24px; }
+  .glyph-labels span { height: 24px; line-height: 24px; font-size: 9px; }
+  .glyph-caption { display: none; }
+}

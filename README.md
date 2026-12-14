@@ -16,13 +16,13 @@ I wanted the Glyph Bar on my Nothing Phone (4a) to light up to the songs I actua
 - Builds a light show for the song automatically.
 - Shows a live preview of the Glyph Bar while the song plays.
 - Lets you add, remove and resize lights by hand.
-- Exports an .ogg file that works as a ringtone on your phone.
+- Exports an .ogg file that works as a ringtone or notification sound on your phone.
 
 ## What you need
 
 - A Nothing Phone (4a). It's the only phone I've tested.
 - A recent version of Chrome or Edge. The export needs an audio encoder that these browsers include. Other browsers can open a song and show the preview, but they can't export.
-- I've used and tested Glyphonic on a computer. It may work in Chrome on a phone as well, but I haven't tested that yet.
+- Glyphonic works on a computer and in Chrome on a phone. You can do everything on your phone, including the export.
 
 ## How to use it
 
@@ -41,7 +41,7 @@ Tip: Glyphonic doesn't trim songs. If you only want one part of a song as your r
 2. On your phone, open **Settings > Glyph Interface > Ringtones**.
 3. Choose **Default ringtone**, then **My sounds**, tap **Add new sounds** and pick your file.
 
-Notification sounds should work in a similar way, but I've only tried ringtones.
+The same file also works as a notification sound.
 
 ## What each control does
 
@@ -61,7 +61,7 @@ Notification sounds should work in a similar way, but I've only tried ringtones.
 
 **Clear all hits.** Removes all the lights, the generated ones and the ones you added by hand, so you can start over.
 
-**Editing by hand.** Click a lane to add a hit. Click a hit to remove it. Drag the right edge of a hit to make it longer or shorter. Hits you add by hand are kept when you press Auto-generate again.
+**Editing by hand.** Click a lane to add a hit. Click a hit to remove it. Drag the right edge of a hit to make it longer or shorter. Hits you add by hand are kept when you press Auto-generate again. Editing by hand is made for a mouse, so it's awkward on a phone.
 
 **Preview.** It only lights up while the song is playing, just like the phone. It shows what is in the file, but a screen isn't the real LEDs, so it won't look exactly the same.
 
@@ -110,7 +110,7 @@ The song name, what felt wrong, and your phone and browser help the most. Please
 
 ## Running it yourself
 
-There's no build step. Download or clone the repository and open index.html through a local server, for example the Live Server extension in VS Code. The code is plain HTML, CSS and JavaScript.
+There's no build step. Download or clone the repository and open index.html through a local server, for example the Live Server extension in VS Code. It runs on your own computer, and nothing is sent anywhere.
 
 ## How it was made
 
